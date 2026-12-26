@@ -1,0 +1,201 @@
+{
+  "id": "pho",
+  "name": "Tiệm phở gia truyền",
+  "style": "pho",
+  "blurb": "Nồi nước dùng sôi từ bốn giờ sáng",
+  "seed": 1954,
+  "room": {
+    "width": 6.2,
+    "depth": 4.6,
+    "height": 3
+  },
+  "wallColor": "#e2d3b0",
+  "wall": "plaster",
+  "skirting": "#7a4530",
+  "frame": "#6b412a",
+  "slab": "#6b4a38",
+  "awning": [
+    "#c93a2e",
+    "#f6ecd2"
+  ],
+  "damage": {
+    "north": "paper",
+    "east": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 0.8,
+      "y": 0.95,
+      "w": 1.5,
+      "h": 1.15,
+      "cols": 3,
+      "rows": 2
+    },
+    {
+      "wall": "west",
+      "x": 1.4,
+      "y": 0.95,
+      "w": 1.4,
+      "h": 1.15,
+      "cols": 3,
+      "rows": 2
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    2,
+    0,
+    17,
+    18
+  ],
+  "papers": [
+    14,
+    12,
+    2,
+    7
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#f0d9a0",
+    "#9fc4b0",
+    "#f6eedc",
+    "#c9583c",
+    "#e9b44c",
+    "#6b8f7a"
+  ],
+  "look": {
+    "background": "#efe2c8",
+    "sun": "#ffe6c0",
+    "sunPower": 2.7,
+    "ground": "#cdb894"
+  },
+  "trash": 22,
+  "bag": {
+    "x": 0.5,
+    "y": 0.55
+  },
+  "sets": [
+    {
+      "id": "khach",
+      "text": "Khách gọi: 2 tô phở và đĩa quẩy trên cùng một bàn",
+      "together": {
+        "p-bowl": 2,
+        "p-quay": 1
+      },
+      "on": "table"
+    },
+    {
+      "id": "dubo",
+      "text": "Một bàn đủ bộ: ống đũa, gia vị và rổ rau thơm",
+      "together": {
+        "p-chopsticks": 1,
+        "p-sauce": 1,
+        "p-herbs": 1
+      },
+      "on": "table"
+    },
+    {
+      "id": "ghe",
+      "text": "Kê 4 ghế quanh một bàn",
+      "around": {
+        "center": "p-table",
+        "item": "p-stool",
+        "count": 4,
+        "within": 1.05
+      }
+    },
+    {
+      "id": "bien",
+      "text": "Treo biển PHỞ thật cao",
+      "high": {
+        "item": "p-sign",
+        "y": 2
+      }
+    }
+  ],
+  "done": "Nước dùng sôi rồi, mời khách vào! Mở Kho đồ để trang trí thêm",
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Bếp",
+      "x": 1.25,
+      "y": 0.6,
+      "items": [
+        "p-stall",
+        "p-stove"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.45,
+      "y": 0.6,
+      "items": [
+        "p-table",
+        "p-table",
+        "p-stool",
+        "p-stool",
+        "p-stool",
+        "p-stool",
+        "p-stool"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Ghế nữa",
+      "x": 3.65,
+      "y": 0.6,
+      "items": [
+        "p-stool",
+        "p-stool",
+        "p-stool",
+        "bm-rack",
+        "plant"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Tô và đĩa",
+      "x": 4.85,
+      "y": 0.6,
+      "items": [
+        "p-bowl",
+        "p-bowl",
+        "p-bowl",
+        "p-bowl",
+        "p-quay",
+        "p-quay",
+        "p-noodles"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Trên bàn",
+      "x": 5.65,
+      "y": 1.8,
+      "items": [
+        "p-chopsticks",
+        "p-chopsticks",
+        "p-sauce",
+        "p-sauce",
+        "p-herbs",
+        "p-herbs",
+        "c-tea",
+        "bm-chili"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Treo tường",
+      "x": 5.65,
+      "y": 2.9,
+      "items": [
+        "p-sign",
+        "p-menu",
+        "p-fan",
+        "e-dongho"
+      ]
+    }
+  ]
+}

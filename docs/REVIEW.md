@@ -1,0 +1,60 @@
+# Nhật ký review
+
+## M1
+| Vấn đề | Xử lý |
+|---|---|
+| Đổi màu khi tường đang tự hoàn tất thì màu mới tự phủ kín | Sửa, có e2e |
+| Kéo bút tới đường chân trời của sàn sinh hàng triệu nét, đứng hình | Sửa: chỉ rải nét trong phạm vi bề mặt, có unit test |
+| Tiếng cọ kêu mãi khi chuyển app giữa nét | Sửa: tạm dừng âm thanh khi ẩn |
+| Màn hình chớp khi đổi độ phân giải | Sửa: đổi cỡ và vẽ trong cùng một frame |
+| Thông báo khác đè mất nút Cập nhật | Sửa: hộp riêng |
+| Trình duyệt chặn lưu trữ thì game không mở | Sửa |
+| Đổi công cụ giữa nét gây trạng thái lẫn lộn | Sửa: khóa công cụ và màu theo nét, có e2e |
+| Trỏ chuột đứng yên vẫn render liên tục | Sửa, có e2e |
+| Chạm khe giữa các nút lại vẽ vào phòng | Sửa, có e2e |
+| Phòng bị cắt khi iPad dựng đứng hoặc Split View | Sửa, có e2e |
+| iPad chế độ nguồn thấp (khóa 30 FPS) bị hạ độ nét vô ích | Sửa: đo lại sau khi hạ, không lợi thì trả về |
+
+## M2
+| Vấn đề | Xử lý |
+|---|---|
+| Quét nhanh bỏ sót rác | Sửa: xét cả đoạn di chuyển, có unit test |
+| Safari ngắt kết nối IndexedDB khi chạy nền thì không lưu được nữa | Sửa: tự mở lại, có e2e |
+| Nhập save hoặc chơi lại bị lỗi thì autosave tắt luôn | Sửa, có e2e |
+| Lỗi đọc tạm thời bị báo là save hỏng và mời người chơi xóa | Sửa: mời thử lại, không xóa |
+| Lưu đúng lúc xong bức tường cuối thì thùng đồ không bao giờ tới | Sửa, có e2e |
+| Chọn đồ xong màn hình không vẽ lại | Sửa, có e2e |
+| Kéo đồ đang chọn lại thành xoay | Sửa: vật dưới bút được ưu tiên hơn vòng xoay, có e2e |
+| Xoay đồ sát tường bị nhảy góc | Sửa, có e2e |
+| Bấm Gợi ý hai lần làm rác lơ lửng | Sửa, có e2e |
+
+## M3
+| Vấn đề | Xử lý |
+|---|---|
+| Save từ M2: lần mở thứ hai sàn bị hỏng hình | Sửa: ghi lại mọi bề mặt sau khi nâng cấp; schema 3 tự sửa save đã hỏng, có unit test và e2e |
+| Thùng đồ mới của bản cập nhật nằm đè lên đồ đã xếp | Sửa: thùng tự né sang chỗ trống, có unit test |
+| Về menu khi lưu thất bại thì mất tiến trình mà không báo | Sửa: hỏi trước khi rời phòng, có e2e |
+| Lấy đồ treo tường từ Kho đồ có thể nằm ở bức tường đang bị ẩn | Sửa: chỉ treo lên tường đang thấy, có unit test |
+| Sách ở mép kệ chui vào trong ván hông | Sửa, có unit test |
+| Báo lát sàn xong khi vẫn còn vài ô cũ | Sửa: tự lát nốt, có e2e |
+| Kéo trong bảng pha màu kêu lách tách liên tục | Sửa, có e2e |
+
+## M4
+| Vấn đề | Xử lý |
+|---|---|
+| Dán dải giấy cuối làm giấy lốm đốm lên phần tường đã sơn | Sửa, có unit test |
+| Chơi lại phòng hoặc nhập save cũ thì mất tim, đồ hiếm khóa lại | Sửa: tim lưu riêng khỏi phòng, có e2e |
+| Giấy dán tường bị lộn ngược | Sửa, xem bằng ảnh |
+| Mép tường dán giấy có đường chấm màu giấy cũ | Sửa, xem bằng ảnh |
+| Chấm một nét màu mới lên tường đã dán giấy bị tính là sơn xong | Sửa, có unit test |
+| Phòng đang làm từ bản cũ tự nhiên có tường nứt | Sửa, có e2e |
+| Đồ trên tầng cuối của kệ có nóc chui vào ván | Sửa, có unit test |
+| Thông báo "chơi offline" đè lên lời nhắc của game | Sửa: chờ lời nhắc tắt mới hiện, có e2e |
+| E2E có thể chạy trên bản build cũ mà không ai biết | Sửa: Playwright luôn build trước khi chạy |
+
+## M4b
+| Vấn đề | Xử lý |
+|---|---|
+| Mã đồ mới trùng mã đồ Bauhaus, làm đổi phòng cũ | Sửa trước khi commit; test cấm trùng mã và canh phòng cũ không đổi |
+| Khoảng cách tới đồ treo tường tính sai chỗ | Sửa, có unit test cho cả 4 tường |
+| Nguyện vọng "bày bàn thờ" được tính cả khi bày lên bàn trà | Sửa: kiểm đúng món đồ được nêu, có unit test |

@@ -1,0 +1,152 @@
+{
+  "id": "bauhaus",
+  "name": "Xưởng Bauhaus",
+  "style": "bauhaus",
+  "blurb": "Khối hình học, màu cơ bản và ống thép",
+  "seed": 1919,
+  "room": {
+    "width": 6,
+    "depth": 4.5,
+    "height": 3
+  },
+  "wallColor": "#cfcac0",
+  "wall": "plaster",
+  "skirting": "#2b2b2e",
+  "frame": "#2b2b2e",
+  "slab": "#5a5a5e",
+  "windows": [
+    {
+      "wall": "north",
+      "x": 1.5,
+      "y": 1,
+      "w": 3,
+      "h": 1.4,
+      "cols": 5,
+      "rows": 2
+    },
+    {
+      "wall": "west",
+      "x": 1.4,
+      "y": 1,
+      "w": 1.7,
+      "h": 1.4,
+      "cols": 3,
+      "rows": 2
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    7,
+    2,
+    6,
+    3
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#d8382c",
+    "#1f4fa3",
+    "#f2b81f",
+    "#f4f0e6",
+    "#2f3236",
+    "#8fa3a8"
+  ],
+  "look": {
+    "background": "#e9e6dc",
+    "sun": "#ffffff",
+    "sunPower": 2.6,
+    "ground": "#d5d5d2"
+  },
+  "trash": 22,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.1,
+      "y": 0.6,
+      "items": [
+        "b-rug",
+        "b-sofa",
+        "b-shelf",
+        "b-desk"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.3,
+      "y": 0.6,
+      "items": [
+        "b-chair",
+        "b-armchair",
+        "b-table",
+        "b-side",
+        "b-floorlamp"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.5,
+      "y": 0.6,
+      "items": [
+        "b-poster",
+        "b-clock",
+        "b-relief",
+        "b-lamp",
+        "b-blocks",
+        "b-teapot"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Sách",
+      "x": 4.7,
+      "y": 0.6,
+      "items": [
+        "book5",
+        "book2",
+        "book1",
+        "book5",
+        "book4",
+        "book6",
+        "book3",
+        "book2",
+        "book5",
+        "magazines",
+        "book1",
+        "book4"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Decor",
+      "x": 5.5,
+      "y": 1.7,
+      "items": [
+        "b-poster",
+        "globe",
+        "vase",
+        "mug",
+        "frame",
+        "candle",
+        "succulent",
+        "magazines",
+        "b-blocks"
+      ]
+    }
+  ],
+  "papers": [
+    10,
+    2,
+    8,
+    9
+  ],
+  "damage": {
+    "west": "cracks",
+    "north": "paper"
+  }
+}

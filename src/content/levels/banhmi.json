@@ -1,0 +1,189 @@
+{
+  "id": "banhmi",
+  "name": "Bánh mì Phố Hội",
+  "style": "banhmi",
+  "blurb": "Vỏ giòn, than hồng và nước mía",
+  "seed": 1958,
+  "room": {
+    "width": 6,
+    "depth": 4.6,
+    "height": 3
+  },
+  "wallColor": "#e0b85e",
+  "wall": "plaster",
+  "skirting": "#7a4a30",
+  "frame": "#7a4a30",
+  "slab": "#6d4632",
+  "shutters": true,
+  "damage": {
+    "east": "cracks",
+    "north": "paper"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 2.3,
+      "y": 0.9,
+      "w": 1.3,
+      "h": 1.4,
+      "cols": 2,
+      "rows": 3
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    17,
+    16,
+    1,
+    18
+  ],
+  "papers": [
+    2,
+    14,
+    12,
+    7
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#efbe4a",
+    "#d9793f",
+    "#f8edd0",
+    "#5f9a8c",
+    "#c4503a",
+    "#f2d79a"
+  ],
+  "look": {
+    "background": "#f3e3bd",
+    "sun": "#ffe2ae",
+    "sunPower": 3,
+    "ground": "#d4b98a"
+  },
+  "trash": 22,
+  "bag": {
+    "x": 0.5,
+    "y": 0.55
+  },
+  "sets": [
+    {
+      "id": "oplah",
+      "text": "Bữa sáng: ổ bánh mì, chảo ốp la và ly sữa đá trên cùng một bàn",
+      "together": {
+        "bm-loaf": 1,
+        "bm-oplah": 1,
+        "c-iced": 1
+      },
+      "on": "table"
+    },
+    {
+      "id": "nhan",
+      "text": "Chỗ kẹp bánh: khay nhân, tương ớt và giỏ bánh mì ở cùng một chỗ",
+      "together": {
+        "bm-trays": 1,
+        "bm-chili": 1,
+        "bm-basket": 1
+      }
+    },
+    {
+      "id": "thanhong",
+      "text": "Đặt lò than sát bên xe bánh mì",
+      "around": {
+        "center": "bm-cart",
+        "item": "bm-grill",
+        "count": 1,
+        "within": 1.6
+      }
+    },
+    {
+      "id": "bien",
+      "text": "Treo biển BÁNH MÌ thật cao",
+      "high": {
+        "item": "bm-sign",
+        "y": 2.1
+      }
+    }
+  ],
+  "done": "Mẻ bánh đầu tiên ra lò! Mở Kho đồ để trang trí thêm",
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Xe đẩy",
+      "x": 1.25,
+      "y": 0.6,
+      "items": [
+        "bm-cart",
+        "bm-cane",
+        "bm-grill"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.45,
+      "y": 0.6,
+      "items": [
+        "bm-table",
+        "bm-table",
+        "bm-bench",
+        "bm-bench",
+        "bm-rack"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Bánh",
+      "x": 3.65,
+      "y": 0.6,
+      "items": [
+        "bm-basket",
+        "bm-basket",
+        "bm-loaf",
+        "bm-loaf",
+        "bm-loaf",
+        "bm-loaf"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Nhân và chảo",
+      "x": 4.85,
+      "y": 0.6,
+      "items": [
+        "bm-trays",
+        "bm-trays",
+        "bm-oplah",
+        "bm-oplah",
+        "bm-chili",
+        "bm-chili",
+        "p-herbs"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Đồ uống",
+      "x": 5.45,
+      "y": 1.8,
+      "items": [
+        "bm-cooler",
+        "c-iced",
+        "c-iced",
+        "c-phin",
+        "t-crate",
+        "t-eggs",
+        "succulent"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Treo tường",
+      "x": 5.45,
+      "y": 2.9,
+      "items": [
+        "bm-sign",
+        "p-menu",
+        "bm-lantern",
+        "bm-lantern",
+        "bm-lantern"
+      ]
+    }
+  ]
+}

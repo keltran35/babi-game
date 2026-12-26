@@ -1,0 +1,191 @@
+{
+  "id": "taphoa",
+  "name": "Tạp hoá đầu ngõ",
+  "style": "taphoa",
+  "blurb": "Mì gói, kẹo dừa và két nước ngọt",
+  "seed": 1986,
+  "room": {
+    "width": 6,
+    "depth": 4.4,
+    "height": 2.9
+  },
+  "wallColor": "#cfd8c4",
+  "wall": "plaster",
+  "skirting": "#5d847d",
+  "frame": "#3f7a70",
+  "slab": "#6d5a48",
+  "awning": [
+    "#3f7fb5",
+    "#f6f2e8"
+  ],
+  "damage": {
+    "north": "cracks",
+    "west": "paper"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 3.4,
+      "y": 0.95,
+      "w": 1.7,
+      "h": 1.15,
+      "cols": 4,
+      "rows": 2
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    18,
+    17,
+    0,
+    2
+  ],
+  "papers": [
+    12,
+    14,
+    2,
+    8
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#8fc1b5",
+    "#f2d16b",
+    "#f4ecd8",
+    "#e58f65",
+    "#7fa7d0",
+    "#5d847d"
+  ],
+  "look": {
+    "background": "#e3e9dc",
+    "sun": "#fff0d0",
+    "sunPower": 2.8,
+    "ground": "#c3bfa6"
+  },
+  "trash": 24,
+  "bag": {
+    "x": 0.5,
+    "y": 0.55
+  },
+  "sets": [
+    {
+      "id": "quay",
+      "text": "Bày cân, hũ kẹo và khay trứng lên quầy",
+      "together": {
+        "t-scale": 1,
+        "t-jar": 1,
+        "t-eggs": 1
+      },
+      "on": "t-counter"
+    },
+    {
+      "id": "bien",
+      "text": "Treo biển TẠP HOÁ thật cao cho dễ thấy",
+      "high": {
+        "item": "t-sign",
+        "y": 2.1
+      }
+    },
+    {
+      "id": "ke",
+      "text": "Xếp kín một kệ với 7 món hàng",
+      "together": {
+        "hang": 7
+      },
+      "on": "shelf"
+    },
+    {
+      "id": "giaikhat",
+      "text": "Gom góc giải khát: 2 két nước ngay cạnh tủ lạnh",
+      "around": {
+        "center": "t-fridge",
+        "item": "t-crate",
+        "count": 2,
+        "within": 1.6
+      }
+    }
+  ],
+  "done": "Tạp hoá mở cửa rồi! Mở Kho đồ để bày thêm hàng",
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Kệ và tủ",
+      "x": 1.25,
+      "y": 0.6,
+      "items": [
+        "t-shelf",
+        "t-shelf",
+        "t-fridge",
+        "t-counter"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Hàng khô",
+      "x": 2.45,
+      "y": 0.6,
+      "items": [
+        "t-sacks",
+        "t-noodles",
+        "t-noodles",
+        "t-noodles",
+        "t-tins",
+        "t-tins",
+        "t-eggs"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Kẹo bánh",
+      "x": 3.65,
+      "y": 0.6,
+      "items": [
+        "t-jar",
+        "t-jar",
+        "t-jar",
+        "t-scale",
+        "e-candy",
+        "c-radio"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Nước và gia vị",
+      "x": 4.85,
+      "y": 0.6,
+      "items": [
+        "t-crate",
+        "t-crate",
+        "t-crate",
+        "t-fishsauce",
+        "t-fishsauce",
+        "t-fishsauce",
+        "bm-chili",
+        "bm-chili"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Treo tường",
+      "x": 5.45,
+      "y": 1.8,
+      "items": [
+        "t-sign",
+        "t-snacks",
+        "t-snacks",
+        "t-broom"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Ngồi hóng",
+      "x": 5.45,
+      "y": 2.9,
+      "items": [
+        "c-stool",
+        "c-stoolb",
+        "c-stool",
+        "h-fan"
+      ]
+    }
+  ]
+}

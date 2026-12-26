@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import { LEVELS } from '../../src/content/levels';
+import { Channel, MASK_SIZE, SurfaceMask, type Stamp } from '../../src/core/surfaceMask';
+import { StrokePath, brushShape, pressureCurve, DEFAULT_TUNING } from '../../src/core/brush';
+import type { PointerSample } from '../../src/input/router';
+import type { Aimer } from '../../src/tools/aimer';
+import { StrokeTool } from '../../src/tools/strokeTool';
+import { buildSurfaces, hitPlane, pickSurface } from '../../src/core/room';
+
+const level = LEVELS[0]!;
+const stamp = (over: Partial<Stamp> = {}): Stamp => ({
+  x: 1, y: 1, rx: 0.3, ry: 0.3, angle: 0, strength: 1, softness: 0, ...over,
+});
+const paintAt = (m: SurfaceMask, x: number, y: number) =>
+  m.data[(Math.floor((y / m.height) * MASK_SIZE) * MASK_SIZE + Math.floor((x / m.width) * MASK_SIZE)) * 4 + 1]!;
+
+describe('SurfaceMask', () => {
+  it('paints under the brush only, at the right scale on a non-square wall', () => {
+    const m = new SurfaceMask(4, 2, [0, 0, 0]);
+    m.stamp(Channel.Paint, stamp());
+    expect(paintAt(m, 1, 1)).toBe(255);
+    expect(paintAt(m, 1.28, 1)).toBe(255);
+    expect(paintAt(m, 1.35, 1)).toBe(0);
+    expect(paintAt(m, 1, 1.35)).toBe(0);
+  });
+
+  it('survives stamps hanging off or beyond the edge', () => {
+    const m = new SurfaceMask(4, 2, [0, 0, 0]);
+    expect(m.stamp(Channel.Paint, stamp({ x: 0, y: 0 }))).toBeGreaterThan(0);
+    expect(m.stamp(Channel.Paint, stamp({ x: -9, y: 40 }))).toBe(0);
+    expect(m.data.length).toBe(MASK_SIZE * MASK_SIZE * 4);
+  });
+
+  it('starts at 0% clean, reaches 100% and ignores excluded area', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.exclude(0, 0, 1, 2);
+    m.fillDirt(3, 0.95);
+    expect(m.cleanProgress()).toBe(0);
+    m.stamp(Channel.Dirt, stamp({ x: 1.5, y: 1, rx: 3, ry: 3 }));
+    expect(m.cleanProgress()).toBe(1);
+    expect(paintAt(m, 0.5, 1)).toBe(0);
+  });
+
+  it('auto-finishes the remainder', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.fillDirt(3, 0.95);
+    let guard = 0;
+    while (!m.settle(Channel.Dirt, 20)) expect(++guard).toBeLessThan(20);
+    expect(m.cleanProgress()).toBe(1);
+  });
+
+  it('keeps the old colour under a new coat', () => {
+    const m = new SurfaceMask(2, 2, [10, 10, 10]);
+    m.stamp(Channel.Paint, stamp({ x: 0.5 }));
+    m.bakePaint([200, 100, 50]);
+    expect(m.paintProgress()).toBe(0);
+    const o = (128 * MASK_SIZE + 64) * 4;
+    expect([...m.base.slice(o, o + 3)]).toEqual([200, 100, 50]);
+    expect([...m.base.slice(o + 128 * 4, o + 128 * 4 + 3)]).toEqual([10, 10, 10]);
+  });
+
+  it('dries, then stops asking for uploads', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.stamp(Channel.Paint, stamp());
+    for (let i = 0; i < 60; i++) m.dry(5);
+    const v = m.dataVersion;
+    m.dry(5);
+    expect(m.dataVersion).toBe(v);
+  });
+});
+
+describe('brush', () => {
+  it('leaves no gap when the pen jumps across the wall', () => {
+    const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
+    const path = new StrokePath(wall, Channel.Paint);
+    const shape = { rx: 0.2, ry: 0.08, strength: 0.5 };
+    path.begin(0.5, 1, shape, Math.PI / 2, 0.3);
+    path.moveTo(4.5, 1, shape, Math.PI / 2, 0.3);
+    for (let x = 0.5; x < 4.5; x += 0.05) expect(paintAt(wall.mask, x, 1)).toBeGreaterThan(170);
+  });
+
+  it('gives the same coverage whether a line arrives in one event or many', () => {
+    const run = (steps: number) => {
+      const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
+      const path = new StrokePath(wall, Channel.Paint);
+      const shape = { rx: 0.2, ry: 0.08, strength: 0.1 };
+      path.begin(0.5, 1, shape, 0, 0.3);
+      for (let i = 1; i <= steps; i++) path.moveTo(0.5 + (3 * i) / steps, 1, shape, 0, 0.3);
+      return wall.mask.data.reduce((n, v, i) => (i % 4 === 1 ? n + v : n), 0);
+    };
+    expect(run(200) / run(1)).toBeCloseTo(1, 1);
+  });
+
+  it('stays instant when a stroke shoots off towards the horizon and back', () => {
+    const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
+    const path = new StrokePath(wall, Channel.Paint);
+    const shape = { rx: 0.2, ry: 0.08, strength: 1 };
+    path.begin(1, 1, shape, Math.PI / 2, 0);
+    const t = performance.now();
+    path.moveTo(1e7, 1, shape, Math.PI / 2, 0);
+    path.moveTo(1e7, 9e6, shape, Math.PI / 2, 0);
+    expect(performance.now() - t).toBeLessThan(100);
+    expect(paintAt(wall.mask, 4.9, 1)).toBeGreaterThan(170);
+  });
+
+  it('pressure and lean grow the brush; pens without pressure get a neutral value', () => {
+    const t = DEFAULT_TUNING.clean;
+    const light = brushShape('clean', t, pressureCurve(0.1, 0.6, true), Math.PI / 2);
+    const hard = brushShape('clean', t, pressureCurve(0.9, 0.6, true), Math.PI / 2);
+    expect(hard.rx).toBeGreaterThan(light.rx);
+    expect(hard.strength).toBeGreaterThan(light.strength);
+    expect(brushShape('clean', t, 0.6, 0.5).rx).toBeGreaterThan(brushShape('clean', t, 0.6, 1.5).rx);
+    expect(pressureCurve(0, 0.6, false)).toBe(0.6);
+  });
+});
+
+describe('room', () => {
+  const surfaces = buildSurfaces(level);
+  const get = (id: string) => surfaces.find((s) => s.id === id)!;
+
+  it('every surface has u × v = normal and faces the room centre', () => {
+    for (const { u, v, normal: n, origin: o } of surfaces) {
+      expect([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map((x) => x + 0)).toEqual([...n].map((x) => x + 0));
+      expect((0 - o[0]) * n[0] + (1 - o[1]) * n[1] + (0 - o[2]) * n[2]).toBeGreaterThan(0);
+    }
+  });
+
+  it('picks glass in front of its wall, and never a wall seen from behind', () => {
+    expect(pickSurface(surfaces, [0, 1.6, 8], [0, 0, -1])?.surface.id).toBe('glass0');
+    expect(pickSurface(surfaces, [2, 0.5, 8], [0, 0, -1])?.surface.id).toBe('north');
+  });
+
+  it('a locked stroke may slide past the edge', () => {
+    expect(hitPlane(get('north'), [9, 1, 8], [0, 0, -1])!.x).toBeCloseTo(11.5);
+  });
+
+  it('rejects a window that does not fit', () => {
+    expect(() => buildSurfaces({ ...level, windows: [{ wall: 'north', x: 4.5, y: 1, w: 2, h: 1, cols: 1, rows: 1 }] })).toThrow(/does not fit/);
+  });
+});
+
+it('laying the rest keeps finished squares and fills every gap', () => {
+  const m = new SurfaceMask(2, 2, [0, 0, 0]);
+  m.lay(0, 0, 1, 2, 3);
+  expect(m.layProgress()).toBeCloseTo(0.5);
+  m.layRest(5);
+  expect(m.layProgress()).toBe(1);
+  expect([m.base[0], m.base[255 * 4], m.base[255 * 4 + 1]]).toEqual([3, 5, 255]);
+});
+
+describe('walls', () => {
+  it.each(['paper', 'cracks'] as const)('%s is repaired only where the tool goes, never behind a window', (kind) => {
+    const m = new SurfaceMask(4, 2, [0, 0, 0]);
+    m.exclude(1, 0, 1, 2);
+    m.breakUp(kind, 5);
+    expect(m.repairProgress()).toBe(0);
+    m.stamp(Channel.Damage, stamp({ x: 3.5, y: 1, rx: 0.5, ry: 2 }));
+    expect(m.repairProgress()).toBeGreaterThan(0.05);
+    expect(m.repairProgress()).toBeLessThan(0.7);
+    m.settle(Channel.Damage, 255);
+    expect(m.repairProgress()).toBe(1);
+  });
+
+  it('wallpaper counts as covering, survives paint finishing next to it, and can be painted over', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.hang(0, 1, 4);
+    expect([m.paintProgress(), m.paperShare()]).toEqual([0.5, 0.5]);
+    m.stamp(Channel.Paint, stamp({ x: 1.6, rx: 0.35, ry: 3 }));
+    m.settle(Channel.Paint, 255);
+    expect(m.paintProgress()).toBe(1);
+    expect(m.paperShare()).toBeCloseTo(0.5, 1);
+    m.stamp(Channel.Paint, stamp({ x: 0.5, rx: 0.8, ry: 3 }));
+    expect(m.paperShare()).toBeLessThan(0.1);
+    m.bakePaint([200, 0, 0]);
+    expect(m.paintProgress()).toBeLessThan(0.1);
+    m.hangRest(2, false);
+    expect(m.paintProgress()).toBe(1);
+    const again = new SurfaceMask(2, 2, [0, 0, 0]);
+    const c = m.capture();
+    again.restore(c.mask, c.base);
+    expect(again.paperShare()).toBe(m.paperShare());
+  });
+});
+
+it('the last strip of paper leaves the painted part of the wall painted', () => {
+  const m = new SurfaceMask(2, 2, [0, 0, 0]);
+  m.stamp(Channel.Paint, stamp({ x: 0.7, rx: 0.7, ry: 3 })); // painted, with a thin gap and a soft patch
+  m.data[(100 * MASK_SIZE + 60) * 4 + 1] = 0;
+  m.data[(100 * MASK_SIZE + 61) * 4 + 1] = 120;
+  const c = m.capture();
+  m.restore(c.mask, c.base); // counts again after the poking above
+  m.hang(1.5, 0.5, 4);
+  const before = m.paperShare();
+  m.hangRest(4, true);
+  expect(m.paintProgress()).toBe(1);
+  expect(m.paperShare()).toBeCloseTo(before, 1);
+  for (const i of [60, 61]) expect(m.base[(100 * MASK_SIZE + i) * 4 + 3]).toBe(255);
+});
+
+it('a dab of new colour on a papered wall does not finish the wall again', () => {
+  const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+  wall.repairDone = wall.cleanDone = wall.paintDone = true;
+  wall.paint = [200, 0, 0];
+  wall.mask.hang(0, wall.width, 2);
+  const hit = { surface: wall, x: 2, y: 1, distance: 1 };
+  const brush = new StrokeTool({ pick: () => hit, project: () => hit } as unknown as Aimer);
+  brush.tool = 'paint';
+  brush.color = '#0000ff';
+  brush.start({ id: 1, type: 'pen', x: 0, y: 0, pressure: 0.5, altitude: 1.5, azimuth: 0 } as unknown as PointerSample);
+  expect(wall.paintDone).toBe(true);
+  expect(wall.paint).toEqual([0, 0, 255]);
+});

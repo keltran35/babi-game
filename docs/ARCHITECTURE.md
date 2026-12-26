@@ -1,0 +1,53 @@
+# Kiến trúc
+
+```
+Pointer Events → input/pointerSource → input/router → tools/strokeTool → core/surfaceMask
+                                            ↓ camera                          ↓ version đổi
+                                     render/cameraRig                render/surfaceView → GPU
+```
+
+- `core/` và `input/router.ts` không import three.js hay DOM (ESLint chặn), nên test được bằng Node.
+- `SurfaceMask` là nguồn sự thật duy nhất: 256×256 RGBA8 mỗi bề mặt (R bẩn, G sơn, B ướt) cùng một ảnh màu nền. GPU chỉ nhận bản sao; mất context WebGL thì dựng lại từ đây.
+- Đổi màu sơn: lớp cũ được gộp vào ảnh màu nền (`bakePaint`), lớp mới bắt đầu từ 0.
+- `Stage` chỉ render khi có `invalidate()`. Bóng đổ chỉ tính lại khi yêu cầu.
+- Độ phân giải tự hạ nếu FPS thấp kéo dài, và trả lại nếu việc hạ không giúp gì.
+
+- `RoomItems` giữ rác, thùng và đồ đạc. Đồ nhỏ lưu vị trí theo món đỡ nó, nên dời bàn thì quạt trên bàn đi theo. Đồ đang cầm nằm luôn trong state; thả sai chỗ thì khôi phục bản chụp trước đó.
+- `History`: mỗi mục là một hàm `swap` đổi state hiện tại với state đã giữ, dùng chung cho undo và redo. Tối đa 30 bước, khoảng 10 MB.
+
+## Thêm nội dung
+
+- **Phòng:** một file `src/content/levels/*.json`, rồi thêm vào `levels/index.ts`.
+- **Đồ:** một dòng trong `catalog.json` và một mô hình trong `render/models.ts`. `tops` là độ cao các mặt để được đồ; nhiều hơn một mặt là kệ mở phía trước.
+- **Mẫu sàn:** thêm vào **cuối** `FLOORS` trong `render/floors.ts`, vì save lưu theo số thứ tự.
+- `tests/unit/content.test.ts` kiểm tra mọi món có mô hình đúng kích thước và mọi phòng xếp được hết đồ.
+- Chỉ thêm vào cuối danh sách trong `boxes`: save nhận diện món đồ theo vị trí trong thùng.
+
+- **Giấy dán:** thêm vào **cuối** `PAPERS` trong `render/papers.ts`. Số 0 là giấy cũ cần cạo.
+- **Nguyện vọng:** thêm vào `core/wishes.ts` và cách đạt được nó vào `tests/unit/wishes.test.ts`. Không đổi `id` đã phát hành, vì save lưu theo `id`.
+- **Đơn đặt hàng:** `makeOrder(n)` luôn sinh ra cùng một phòng cho cùng `n`; save chỉ giữ số `n`. Đổi hàm này, danh mục đồ hoặc phòng mẫu sau khi phát hành sẽ làm đổi phòng người chơi đang làm dở, nên khi đó phải giữ bản cũ của hàm.
+
+Mask: R bẩn, G sơn, B ướt, A hư hỏng còn lại. Lớp `base` của tường: RGB màu nền, A số mẫu giấy dán (255 là không có). Trên đĩa, bề mặt được nén RLE.
+
+Mỗi phòng là một lần tải trang (`?room=id`), nên bộ nhớ GPU luôn sạch khi đổi phòng. Sàn dùng lớp `base` của mask để lưu số thứ tự mẫu sàn, vẽ từ một texture array.
+
+## Save
+
+IndexedDB `babi`: `meta` (đồ đạc, bước) và `surfaces` (mỗi bề mặt một bản ghi). Mỗi lần lưu là một transaction, chỉ ghi bề mặt đã đổi. Đổi cấu trúc thì tăng `SCHEMA_VERSION` và thêm hàm vào `migrations` trong `core/save.ts`. Save hỏng hoặc từ bản mới hơn không bao giờ bị tự ghi đè. File `.babi` là cùng dữ liệu, nén gzip.
+
+## Ngân sách
+
+| Chỉ số | Ngưỡng | Kiểm ở |
+|---|---|---|
+| JS | 300 KB gzip | `scripts/check-budget.mjs` |
+| Tổng tải | 15 MB | `scripts/check-budget.mjs` |
+| Draw call / tam giác | 150 / 200k | e2e |
+| FPS | 60 trên iPad A14, tối thiểu 30 | `?debug` trên máy thật |
+| Input + mask | 4 ms mỗi frame | `?debug` trên máy thật |
+
+## Checklist review
+
+`core/` không phụ thuộc engine · không cấp phát lớn trong vòng lặp frame · tài nguyên GPU có dispose · đổi schema save có migration · asset có giấy phép · không vượt ngân sách.
+
+## Phòng và đơn cố định
+Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt. `STYLES`, `SHOPS`, `STYLE_NAMES`, `SHOP_NAMES` không được thêm, bớt hay đổi thứ tự; nhóm phòng mới thì lập danh sách và chuỗi đơn mới, như `quan-<n>`. Test "never change" trong `content.test.ts` canh việc này cho 10 phong cách và 60 đơn đầu.

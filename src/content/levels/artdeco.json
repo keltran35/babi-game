@@ -1,0 +1,162 @@
+{
+  "id": "artdeco",
+  "name": "Sảnh Art Deco",
+  "style": "deco",
+  "blurb": "Nhung xanh, viền vàng và quầy rượu",
+  "seed": 1929,
+  "room": {
+    "width": 6.4,
+    "depth": 4.8,
+    "height": 3.4
+  },
+  "wallColor": "#c9bfa6",
+  "wall": "plaster",
+  "skirting": "#24262a",
+  "frame": "#b8934c",
+  "slab": "#3a3a3c",
+  "cornice": true,
+  "damage": {
+    "north": "paper",
+    "east": "cracks",
+    "west": "paper"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 0.9,
+      "y": 0.8,
+      "w": 1.2,
+      "h": 2,
+      "cols": 3,
+      "rows": 4
+    },
+    {
+      "wall": "north",
+      "x": 4.3,
+      "y": 0.8,
+      "w": 1.2,
+      "h": 2,
+      "cols": 3,
+      "rows": 4
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    14,
+    2,
+    11,
+    6
+  ],
+  "papers": [
+    5,
+    10,
+    2,
+    1
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#1f5a4c",
+    "#cfa95e",
+    "#24262a",
+    "#c98a94",
+    "#f1e6cc",
+    "#3c5a7a"
+  ],
+  "look": {
+    "background": "#d6d2c6",
+    "sun": "#ffe6b8",
+    "sunPower": 2.8,
+    "ground": "#b9b0a0"
+  },
+  "trash": 28,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.2,
+      "y": 0.6,
+      "items": [
+        "a-rug",
+        "a-sofa",
+        "a-cabinet",
+        "a-shelf"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.5,
+      "y": 0.6,
+      "items": [
+        "a-table",
+        "a-armchair",
+        "a-armchair",
+        "a-cart",
+        "a-floorlamp",
+        "a-snake",
+        "a-snake"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.8,
+      "y": 0.6,
+      "items": [
+        "a-mirror",
+        "a-poster",
+        "a-clock",
+        "a-poster"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Quầy rượu",
+      "x": 5.1,
+      "y": 0.6,
+      "items": [
+        "a-decanter",
+        "a-lamp",
+        "a-gazelle",
+        "a-decanter",
+        "a-lamp",
+        "vase"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Sách",
+      "x": 5.8,
+      "y": 1.9,
+      "items": [
+        "book2",
+        "book4",
+        "book2",
+        "book1",
+        "book5",
+        "book3",
+        "book4",
+        "book1",
+        "magazines"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Decor",
+      "x": 0.6,
+      "y": 1.9,
+      "items": [
+        "a-gazelle",
+        "candle",
+        "frame",
+        "globe",
+        "succulent",
+        "candle"
+      ]
+    }
+  ]
+}

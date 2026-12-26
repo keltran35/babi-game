@@ -1,0 +1,220 @@
+import './ui/style.css';
+import { levelById } from './content/levels';
+import catalog from './content/catalog.json';
+import type { ItemDef } from './core/items';
+import type { LevelDef } from './core/room';
+import { SaveError, type SaveData } from './core/save';
+import { Game, STEP_TOOL, type Notice, type Step } from './game';
+import { Hud } from './ui/hud';
+import { Depot } from './ui/depot';
+import { showHome } from './ui/home';
+import { mountDebugPanel } from './ui/debugPanel';
+import { registerPwa } from './pwa/update';
+import { SaveSlot } from './save/saveSlot';
+import { Hearts } from './save/hearts';
+import { offerFile, packSave, pickFile, unpackSave } from './save/saveFile';
+
+const NOTICES: Record<Notice, string> = {
+  'floor-paint': 'Sàn thì dùng Lát sàn nhé',
+  'not-floor': 'Lát sàn chỉ dùng cho sàn thôi',
+  'floor-dirty': 'Lau sạch sàn trước đã',
+  'glass-paint': 'Đừng sơn lên kính nhé',
+  dirty: 'Lau sạch tường này trước đã',
+  broken: 'Sửa tường này trước đã: cạo giấy cũ, trám vết nứt',
+  sound: 'Chỗ này không cần sửa',
+  'not-wall': 'Giấy dán chỉ dùng cho tường thôi',
+  littered: 'Nhặt hết rác rồi hãy lau sàn',
+  'no-room': 'Chỗ này chật quá',
+  'pull-from-box': 'Kéo từ thùng ra để lấy đồ',
+};
+
+const STEP_TEXT: Record<Step, string> = {
+  trash: 'Nhặt rác bỏ vào bao: chạm hoặc quét qua',
+  repair: 'Hết rác! Cạo giấy dán cũ và trám vết nứt trên tường',
+  clean: 'Giờ lau tường, sàn và cửa sổ',
+  paint: 'Sạch bong! Sơn hoặc dán giấy cho các bức tường',
+  floor: 'Tường đẹp rồi! Chọn mẫu và lát sàn mới',
+  furnish: 'Đồ đã tới! Kéo từ thùng ra rồi đặt vào phòng',
+  done: 'Phòng đã xong, đẹp quá! Mở Kho đồ để trang trí thêm',
+};
+
+const params = new URLSearchParams(location.search);
+const debug = params.has('debug');
+
+/** Rooms are separate page loads: each starts with clean GPU memory. */
+function go(room: string | null): void {
+  const q = [room && `room=${room}`, debug && 'debug'].filter(Boolean).join('&');
+  location.assign(q ? `?${q}` : location.pathname);
+}
+
+async function openSave(level: LevelDef): Promise<{ slot: SaveSlot | null; saved: SaveData | null; problem: SaveError['reason'] | 'unavailable' | 'unreadable' | null }> {
+  let slot: SaveSlot | null = null;
+  try {
+    slot = await SaveSlot.open(level.id);
+    return { slot, saved: await slot.load(), problem: null };
+  } catch (e) {
+    console.warn('save', e);
+    return { slot, saved: null, problem: !slot ? 'unavailable' : e instanceof SaveError ? e.reason : 'unreadable' };
+  }
+}
+
+async function boot(): Promise<void> {
+  const root = document.querySelector<HTMLElement>('#hud')!;
+  const level = levelById(params.get('room'));
+  if (level) return play(root, level);
+  document.querySelector<HTMLElement>('#scene')!.hidden = true;
+  const saves = await SaveSlot.summaries().catch(() => new Map<string, never>());
+  showHome(root, saves, new Hearts(saves), go);
+  registerPwa(menuMessages(root));
+}
+
+/** The menu has no HUD; it only needs to offer updates. */
+function menuMessages(root: HTMLElement) {
+  return {
+    aside: () => {},
+    prompt: (text: string, label: string, run: () => void) => {
+      const box = document.createElement('div');
+      box.className = 'prompts';
+      box.innerHTML = '<div class="prompt"><span></span><button></button></div>';
+      box.querySelector('span')!.textContent = text;
+      const button = box.querySelector('button')!;
+      button.textContent = label;
+      button.onclick = run;
+      root.append(box);
+    },
+  };
+}
+
+async function play(root: HTMLElement, level: LevelDef): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
+  const { slot, saved, problem } = await openSave(level);
+  const hearts = new Hearts(await SaveSlot.summaries().catch(() => new Map<string, never>()));
+
+  const restart = async () => {
+    try {
+      await slot?.erase();
+      location.reload();
+    } catch (e) {
+      console.warn('save', e);
+      hud.toast('Chưa xóa được bản lưu, thử lại nhé');
+    }
+  };
+  const hud = new Hud(root, level, {
+    tool: (t) => game.setTool(t),
+    color: (c, live) => game.setColor(c, live),
+    pattern: (mode, i) => game.setPattern(mode, i),
+    dye: (hex) => game.dye(hex),
+    store: () => game.hand.store(),
+    depot: () => depot.toggle(),
+    home: () => void leave(),
+    hint: () => game.hint(),
+    mute: (m) => (game.sfx.muted = m),
+    fingers: (m) => (game.router.fingerMode = m),
+    undo: () => game.undo(),
+    redo: () => game.redo(),
+    rotate: () => game.rotate(),
+    exportSave: () => void packSave(game.captureAll()).then((b) => offerFile(b, `${level.id}.babi`)).catch(() => hud.toast('Không xuất được file')),
+    importSave: () => void importSave(),
+    restart: () => hud.prompt('Xóa phòng này và chơi lại từ đầu?', 'Chơi lại', () => void restart()),
+  });
+  const depot = new Depot(catalog as ItemDef[], level.style, (id) => {
+    hud.setTool('hand');
+    game.setTool('hand');
+    game.fetch(id);
+  }, () => hearts.total);
+  root.append(depot.root);
+  const leave = async () => {
+    game.takeThumb();
+    await slot?.flush();
+    if (slot?.failing) hud.prompt('Chưa lưu được. Về bây giờ sẽ mất phần vừa làm.', 'Vẫn về', () => go(null));
+    else go(null);
+  };
+  const importSave = async () => {
+    const file = await pickFile();
+    if (!file) return;
+    if (!slot) {
+      hud.toast('Trình duyệt đang chặn lưu dữ liệu');
+      return;
+    }
+    let data: SaveData;
+    try {
+      data = await unpackSave(file);
+      if (data.meta.levelId !== level.id) {
+        const other = levelById(data.meta.levelId);
+        hud.toast(other ? `File này là của phòng "${other.name}"` : 'File này không phải save của game');
+        return;
+      }
+    } catch (e) {
+      hud.toast(e instanceof SaveError && e.reason === 'newer' ? 'File này từ bản game mới hơn' : 'File này không phải save của game');
+      return;
+    }
+    hud.prompt('Thay phòng hiện tại bằng file này?', 'Thay', () => void slot.replace(data).then(() => location.reload(), () => hud.toast('Không lưu được file này')));
+  };
+
+  let saveTrouble = false;
+  const game = new Game(canvas, level, catalog as ItemDef[], saved, hearts.of(level.id), {
+    progress: (p) => hud.progress(p),
+    surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
+    step: (step) => {
+      hud.toast((step === 'done' && level.done) || STEP_TEXT[step]);
+      hud.setTool(STEP_TOOL[step]);
+      game.setTool(STEP_TOOL[step]);
+    },
+    notice: (what) => hud.toast(NOTICES[what]),
+    unpacked: (name) => hud.toast(name),
+    wish: (w) => {
+      hearts.add(level.id, w.id);
+      hud.celebrate(w.text);
+      hud.wishes(game.wishes, game.granted);
+    },
+    penDetected: () => hud.toast('Đã nhận bút. Ngón tay giờ dùng để xoay phòng'),
+    actions: (a) => {
+      hud.actions(a);
+      if (!a.depot) depot.root.hidden = true;
+    },
+    dirty: (id) => slot?.mark(id),
+  });
+  hud.setTool(game.tool);
+  hud.wishes(game.wishes, game.granted);
+
+  if (slot && !problem) {
+    slot.onError = (e) => {
+      console.warn('save', e);
+      const full = (e as DOMException).name === 'QuotaExceededError';
+      if (!saveTrouble) hud.toast(full ? 'Máy hết chỗ, chưa lưu được' : 'Chưa lưu được tiến trình');
+      saveTrouble = true;
+    };
+    slot.attach({ meta: () => game.captureMeta(), surface: (id) => game.captureSurface(id) });
+    void navigator.storage?.persist?.().catch(() => false);
+  }
+  // A save we cannot read is never overwritten on its own; the player decides.
+  if (problem === 'unavailable') hud.toast('Trình duyệt đang chặn lưu dữ liệu, tiến trình sẽ không được giữ');
+  else if (problem === 'newer') hud.toast('Bản lưu này từ bản game mới hơn. Hãy đóng rồi mở lại game để cập nhật');
+  else if (problem === 'unreadable') hud.prompt('Chưa đọc được bản lưu.', 'Thử lại', () => location.reload());
+  else if (problem === 'damaged') hud.prompt('Bản lưu bị hỏng.', 'Chơi lại từ đầu', () => void restart());
+  else hud.toast(saved ? 'Chào bạn quay lại' : STEP_TEXT[game.currentStepName]);
+
+  window.addEventListener('keydown', (e) => {
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      if (key === 'y' || (key === 'z' && e.shiftKey)) game.redo();
+      else if (key === 'z') game.undo();
+      else return;
+      e.preventDefault();
+    } else if (key === 'r' && !e.repeat) game.rotate();
+  });
+
+  if (debug) {
+    mountDebugPanel(root, game);
+    Object.assign(window, { __game: game, __save: slot, __hud: hud });
+  }
+  registerPwa(hud);
+}
+
+boot().catch((error: unknown) => {
+  console.error(error);
+  const box = document.createElement('div');
+  box.id = 'fatal';
+  box.textContent = 'Không mở được đồ họa 3D. Hãy cập nhật iPadOS hoặc trình duyệt rồi thử lại.';
+  document.body.append(box);
+});

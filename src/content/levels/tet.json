@@ -1,0 +1,204 @@
+{
+  "id": "tet",
+  "name": "Nhà bà ngày Tết",
+  "style": "tet",
+  "blurb": "Mai vàng, bánh chưng và mâm ngũ quả",
+  "seed": 2027,
+  "room": {
+    "width": 6.4,
+    "depth": 4.8,
+    "height": 3.1
+  },
+  "wallColor": "#e6cf9c",
+  "wall": "plaster",
+  "skirting": "#5a3022",
+  "frame": "#5a3022",
+  "slab": "#5a3022",
+  "cornice": true,
+  "shutters": true,
+  "damage": {
+    "north": "paper",
+    "west": "paper",
+    "east": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 0.9,
+      "y": 0.85,
+      "w": 1.1,
+      "h": 1.6,
+      "cols": 2,
+      "rows": 3
+    },
+    {
+      "wall": "north",
+      "x": 4.4,
+      "y": 0.85,
+      "w": 1.1,
+      "h": 1.6,
+      "cols": 2,
+      "rows": 3
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    17,
+    0,
+    18,
+    1
+  ],
+  "papers": [
+    13,
+    2,
+    1,
+    7
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#f0c85a",
+    "#d9533c",
+    "#f8ecd0",
+    "#e9a3a8",
+    "#7fa57c",
+    "#b8432f"
+  ],
+  "look": {
+    "background": "#f4dfc4",
+    "sun": "#ffe4b4",
+    "sunPower": 2.9,
+    "ground": "#d6b48e"
+  },
+  "trash": 24,
+  "bag": {
+    "x": 0.5,
+    "y": 0.55
+  },
+  "sets": [
+    {
+      "id": "bantho",
+      "text": "Bày bàn thờ: mâm ngũ quả, bát hương và bánh chưng",
+      "together": {
+        "e-fruit": 1,
+        "e-incense": 1,
+        "e-chung": 1
+      },
+      "on": "e-altar"
+    },
+    {
+      "id": "tiepkhach",
+      "text": "Bàn tiếp khách có hộp mứt, trà và bao lì xì",
+      "together": {
+        "e-candy": 1,
+        "e-lixi": 1,
+        "n-kettle": 1
+      },
+      "on": "table"
+    },
+    {
+      "id": "maidao",
+      "text": "Mai và đào đứng cạnh nhau",
+      "around": {
+        "center": "e-mai",
+        "item": "e-dao",
+        "count": 1,
+        "within": 1.3
+      }
+    },
+    {
+      "id": "caudoi",
+      "text": "Treo câu đối ngay phía trên bàn thờ",
+      "around": {
+        "center": "e-altar",
+        "item": "e-couplet",
+        "count": 1,
+        "within": 1.2
+      }
+    }
+  ],
+  "done": "Nhà cửa tinh tươm, chúc mừng năm mới! Mở Kho đồ để trang trí thêm",
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ gỗ",
+      "x": 1.25,
+      "y": 0.6,
+      "items": [
+        "e-altar",
+        "e-bench",
+        "e-table",
+        "e-cabinet"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Hoa Tết",
+      "x": 2.45,
+      "y": 0.6,
+      "items": [
+        "e-mat",
+        "e-mai",
+        "e-dao",
+        "e-quat",
+        "e-table",
+        "n-chair"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Mâm cúng",
+      "x": 3.65,
+      "y": 0.6,
+      "items": [
+        "e-fruit",
+        "e-incense",
+        "e-chung",
+        "e-chung",
+        "candle",
+        "candle"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Đón khách",
+      "x": 4.85,
+      "y": 0.6,
+      "items": [
+        "e-candy",
+        "e-lixi",
+        "e-lixi",
+        "n-kettle",
+        "n-tray",
+        "mug",
+        "vase"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Bánh và bếp",
+      "x": 5.85,
+      "y": 1.8,
+      "items": [
+        "e-pot",
+        "e-tetcake",
+        "e-tetcake",
+        "e-lion",
+        "frame",
+        "succulent"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Treo tường",
+      "x": 5.85,
+      "y": 2.9,
+      "items": [
+        "e-couplet",
+        "e-couplet",
+        "e-lantern",
+        "e-lantern",
+        "e-dongho"
+      ]
+    }
+  ]
+}
