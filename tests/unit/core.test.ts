@@ -244,7 +244,7 @@ describe('a wall in several colours', () => {
     wall.mask.bakePaint(RED);
     wall.paint = BLUE;
     wall.mask.stamp(Channel.Paint, stamp({ x: wall.width * 0.75, rx: wall.width / 4 + 0.02, ry: 9 }));
-    const old = captureSurface(wall);
+    const old = { ...captureSurface(wall), unmarked: true as const };
     for (let i = 3; i < old.base.length; i += 4) old.base[i] = 255;
     const again = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
     restoreSurface(again, old);
@@ -252,8 +252,58 @@ describe('a wall in several colours', () => {
     expect(again.mask.colours(BLUE).filter(([, share]) => share > 0.4)).toHaveLength(2);
     // A wall nobody touched stays bare.
     const bare = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
-    restoreSurface(bare, captureSurface(buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!));
+    restoreSurface(bare, { ...captureSurface(buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!), unmarked: true });
     expect(bare.mask.paintProgress()).toBe(0);
+  });
+
+  const at = (m: SurfaceMask, i: number) => [...m.base.subarray((128 * MASK_SIZE + i) * 4, (128 * MASK_SIZE + i) * 4 + 4)];
+  /** Red over the left half, with a gap at 60 whose rim is only partly covered. */
+  const rimmed = () => {
+    const m = new SurfaceMask(2, 2, [150, 150, 140]);
+    m.stamp(Channel.Paint, stamp({ x: 0.5, y: 1, rx: 0.5, ry: 4 }));
+    for (let j = 125; j <= 131; j++) for (let i = 57; i <= 63; i++) m.data[(j * MASK_SIZE + i) * 4 + 1] = j === 128 && i === 60 ? 0 : i % 2 ? 100 : 135;
+    m.bakePaint(RED);
+    return m;
+  };
+
+  it('keeps faint paint on show when the colour changes', () => {
+    const m = rimmed();
+    expect(at(m, 59)[0]).toBeGreaterThan(150);
+    expect(at(m, 59)[0]).toBeLessThan(200);
+  });
+
+  it('fills a gap with the pure colour, not with its pale rim', () => {
+    const m = rimmed();
+    m.closeGaps();
+    for (let i = 57; i <= 63; i++) expect(at(m, i).slice(0, 3)).toEqual(RED);
+  });
+
+  it('does the same on a wall from an older save, and keeps a small dab of another colour', () => {
+    const m = rimmed();
+    m.base.set(BLUE, (30 * MASK_SIZE + 30) * 4);
+    for (let i = 3; i < m.base.length; i += 4) m.base[i] = 255; // nothing was marked back then
+    m.recognisePaint();
+    m.closeGaps();
+    for (let i = 57; i <= 63; i++) expect(at(m, i).slice(0, 3)).toEqual(RED);
+    expect([...m.base.subarray((30 * MASK_SIZE + 30) * 4, (30 * MASK_SIZE + 30) * 4 + 3)]).toEqual(BLUE);
+  });
+
+  it('firms up soft edges next to the paint still fresh', () => {
+    const m = make();
+    m.base.set([100, 70, 70, 253], (128 * MASK_SIZE + 200) * 4);
+    m.closeGaps();
+    m.settle(Channel.Paint, 255);
+    expect(m.paintProgress()).toBe(1);
+    expect(colourAt(m, (200.5 / 256) * 2, 1.004, BLUE)).toEqual(BLUE);
+  });
+
+  it('is never finished by undo', () => {
+    const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    wall.repairDone = wall.cleanDone = true;
+    wall.mask.hang(0, wall.width * 0.96, 2);
+    restoreSurface(wall, captureSurface(wall));
+    expect(wall.paintDone).toBe(false);
+    expect(wall.mask.paintProgress()).toBeLessThan(1);
   });
 });
 

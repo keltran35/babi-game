@@ -1,10 +1,9 @@
-import type { Surface } from '../core/room';
+import { FINISH_AT, type Surface } from '../core/room';
 import type { PointerSample } from '../input/router';
 import type { Aimer } from './aimer';
 
 export const TILE = 0.5; // metres
 const STRIP = 0.5;
-const FINISH_AT = 0.96;
 
 export type LayRefusal = 'not-floor' | 'floor-dirty' | 'not-wall' | 'dirty' | 'broken';
 export type LayMode = 'tile' | 'paper';

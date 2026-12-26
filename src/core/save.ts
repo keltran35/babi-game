@@ -3,7 +3,7 @@ import type { Rgb } from './surfaceMask';
 import { Channel, MASK_BYTES, MASK_SIZE, NO_PAPER } from './surfaceMask';
 import { FINISH_AT, type Surface } from './room';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 const N = MASK_SIZE * MASK_SIZE;
 
 export const TIMES = ['day', 'dusk', 'night'] as const;
@@ -18,6 +18,8 @@ export interface SurfaceSave {
   repairDone: boolean;
   cleanDone: boolean;
   paintDone: boolean;
+  /** From before version 5: earlier colours on the wall are not marked as painted yet. */
+  unmarked?: true;
 }
 
 export interface MetaSave {
@@ -93,6 +95,11 @@ const migrations: Record<number, (old: SaveData) => SaveData> = {
     ),
     meta: { ...old.meta, schemaVersion: 4, wishes: [], sound: true },
   }),
+  // 4 → 5: every colour on a wall counts as painted. Telling them apart needs the wall itself: see restoreSurface.
+  4: (old) => ({
+    surfaces: Object.fromEntries(Object.entries(old.surfaces).map(([id, s]) => [id, { ...s, unmarked: true as const }])),
+    meta: { ...old.meta, schemaVersion: 5 },
+  }),
 };
 
 /** Upgrades and checks a save from disk or from a file the player picked. Throws SaveError. */
@@ -131,7 +138,7 @@ export function restoreSurface(s: Surface, from: SurfaceSave): void {
   s.cleanDone = from.cleanDone;
   s.paintDone = from.paintDone;
   s.mask.restore(from.mask, from.base);
-  if (s.kind === 'wall') {
+  if (from.unmarked && s.kind === 'wall') {
     s.mask.recognisePaint();
     if (!s.paintDone && s.repairDone && s.cleanDone && s.mask.paintProgress() >= FINISH_AT) {
       s.paintDone = true;

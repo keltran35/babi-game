@@ -93,4 +93,7 @@
 |---|---|
 | Đổi màu sơn giữa chừng thì phần đã sơn không được tính, tiến độ kẹt | Sửa: mọi màu đều tính; save cũ được nhận lại khi mở, có unit test |
 | Tự hoàn tất phủ màu cuối lên màu khác | Sửa: chỗ sót lấy màu gần nhất, có unit test |
-| Chỗ vá bị nhạt vì lấy màu ở mép nét sơn | Sửa, có unit test |
+| Chỗ vá bị nhạt vì lấy màu ở mép nét sơn, kể cả với save cũ | Sửa: mép lem được đánh dấu riêng, không dùng để vá; có unit test |
+| Đổi màu làm nét sơn mờ biến mất | Sửa, có unit test |
+| Hoàn tác hoặc mở lại có thể tự hoàn tất tường | Sửa: chỉ làm một lần khi nâng cấp save cũ, có unit test |
+| Bản cũ hiểu nhầm tường nhiều màu là giấy dán | Sửa: save lên phiên bản 5, bản cũ báo save mới hơn |
