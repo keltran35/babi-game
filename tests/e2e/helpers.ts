@@ -91,3 +91,12 @@ export const fillRoom = (page: Page) =>
     }
     hand.select(null);
   });
+
+/** Lays the whole floor for rooms that need it before the boxes come. */
+export async function layFloor(page: Page) {
+  const { width: w, depth: d } = await page.evaluate(() => (window as unknown as W).__game.level.room);
+  const path: P3[] = [];
+  for (let y = 0.25, i = 0; y < d; y += 0.5, i++) path.push([i % 2 ? w - 0.1 : 0.1, y, 0], [i % 2 ? 0.1 : w - 0.1, y, 0]);
+  await drag(page, path);
+  await page.waitForFunction(() => (window as unknown as W).__game.items.delivered, null, { timeout: 5000 });
+}

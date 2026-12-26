@@ -31,6 +31,7 @@ export class Depot {
   private show(style: string): void {
     this.style = style;
     for (const [id, b] of this.tabs) b.ariaPressed = String(id === style);
+    this.tabs.get(style)?.scrollIntoView({ block: 'nearest', inline: 'center' });
     const defs = this.defs.filter((d) => d.style === style);
     const missing = defs.filter((d) => !this.thumbs.has(d.id));
     if (missing.length) for (const [id, url] of renderThumbs(missing)) this.thumbs.set(id, url);

@@ -59,3 +59,8 @@ Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt.
 - `core/melody.ts` chứa bản nhạc đã soạn và cách đệm (hàm thuần, test cấm nốt chỏi); `audio/music.ts` tải mẫu piano khi cần rồi phát. Độ vang đã nằm sẵn trong mẫu nên máy người chơi không phải tính.
 - Khung hình đầu chờ shader dựng xong ở luồng phụ; shader buổi tối dựng sau khi phòng đã hiện.
 - Ảnh "trước" được dựng lại từ dữ liệu phòng, không lưu gì thêm.
+
+## Điện thoại
+- Hai bố cục trong `style.css`: máy dọc (`max-width: 640px`) và máy ngang (`max-height: 500px`). iPad không đổi, kể cả khi chia đôi màn hình; ô hẹp nhất dùng bố cục máy dọc.
+- `Hud.arrange()` đo phần màn hình còn trống mỗi khi khay mở, đóng hay đổi cỡ, rồi `Stage.aim()` dời và thu nhỏ phòng cho vừa. Không dời giữa lúc đang kéo nét.
+- Chụm hai ngón thì phóng vào chỗ hai ngón; thu ra thì phòng tự về giữa.

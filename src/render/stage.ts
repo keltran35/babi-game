@@ -4,6 +4,9 @@ import type { Light } from './daylight';
 
 const FOV = 30;
 const MIN_ASPECT = 1.25;
+/** On a phone the buttons sit above and below, so the room may take nearly the whole width. */
+const PHONE_ASPECT = 1;
+const PHONE_WIDTH = 640;
 
 /** Owns the WebGL renderer, lights and the draw-only-when-needed loop. */
 export class Stage {
@@ -25,6 +28,9 @@ export class Stage {
   /** The room has appeared; anything that can wait until then should. */
   onShown: () => void = () => {};
   private shown = false;
+  /** How the room is moved to sit in what the buttons leave free: pixels across, pixels down, scale. */
+  private readonly shift = new THREE.Vector3(0, 0, 1);
+  private readonly wanted = new THREE.Vector3(0, 0, 1);
 
   constructor(canvas: HTMLCanvasElement, room: LevelDef['room']) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -89,6 +95,8 @@ export class Stage {
   /** A small JPEG of the current view, for the room menu. */
   thumbnail(width = 360, height = 240): string {
     const src = this.renderer.domElement;
+    this.camera.zoom = 1;
+    this.camera.clearViewOffset();
     this.renderer.render(this.scene, this.camera); // the buffer is only readable right after drawing
     const out = document.createElement('canvas');
     out.width = width;
@@ -96,6 +104,8 @@ export class Stage {
     const scale = Math.min(src.width / width, src.height / height);
     const [w, h] = [width * scale, height * scale];
     out.getContext('2d')!.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, width, height);
+    this.frame();
+    if (this.camera.view?.enabled) this.renderer.render(this.scene, this.camera); // never show the picture's view
     return out.toDataURL('image/jpeg', 0.8);
   }
 
@@ -104,7 +114,8 @@ export class Stage {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
     this.camera.zoom = zoom;
-    this.frameCamera(width / height);
+    this.camera.clearViewOffset();
+    this.frameCamera(width / height, MIN_ASPECT);
     this.camera.zoom = 1;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
@@ -135,14 +146,45 @@ export class Stage {
     const h = el.clientHeight || 1;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
-    this.frameCamera(w / h);
+    this.frame();
     this.invalidate();
   }
 
-  private frameCamera(aspect: number): void {
+  /** Where the middle of the room should be, in pixels from the middle of the screen, and how much smaller it must be. */
+  aim(x: number, y: number, scale = 1): void {
+    this.wanted.set(x, y, scale);
+    if (!this.shown) this.shift.copy(this.wanted);
+    this.frame();
+    this.invalidate();
+  }
+
+  /** Slides the room towards where it was aimed; not to be called in the middle of a stroke. */
+  glide(dt: number): void {
+    if (this.shift.equals(this.wanted)) return;
+    this.shift.lerp(this.wanted, 1 - Math.exp(-dt * 12));
+    if (Math.hypot(this.shift.x - this.wanted.x, this.shift.y - this.wanted.y) < 0.5 && Math.abs(this.shift.z - this.wanted.z) < 0.002) this.shift.copy(this.wanted);
+    this.frame();
+    this.invalidate();
+  }
+
+  /** A point on the canvas as seen from the middle of the room, in half screen heights, y up. */
+  fromRoom(x: number, y: number): { x: number; y: number } {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    return { x: (x - w / 2 - this.shift.x) / (h / 2), y: (h / 2 + this.shift.y - y) / (h / 2) };
+  }
+
+  private frame(): void {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    this.camera.zoom = this.shift.z;
+    this.frameCamera((w || 1) / (h || 1), w <= PHONE_WIDTH ? PHONE_ASPECT : MIN_ASPECT);
+    if (this.shift.x || this.shift.y) this.camera.setViewOffset(w || 1, h || 1, -this.shift.x, -this.shift.y, w || 1, h || 1);
+    else this.camera.clearViewOffset();
+  }
+
+  private frameCamera(aspect: number, least: number): void {
     this.camera.aspect = aspect;
     // Upright iPad or Split View: keep the horizontal view so the room still fits.
-    const half = Math.tan((FOV / 2) * THREE.MathUtils.DEG2RAD) * Math.max(1, MIN_ASPECT / this.camera.aspect);
+    const half = Math.tan((FOV / 2) * THREE.MathUtils.DEG2RAD) * Math.max(1, least / this.camera.aspect);
     this.camera.fov = 2 * Math.atan(half) * THREE.MathUtils.RAD2DEG;
     this.camera.updateProjectionMatrix();
   }
