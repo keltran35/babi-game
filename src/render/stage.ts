@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 
+const FOV = 30;
+const MIN_ASPECT = 1.25;
+
 /** Owns the WebGL renderer, lights and the draw-only-when-needed loop. */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
   private readonly sun = new THREE.DirectionalLight('#fff0dc', 2.7);
   private needsFrame = true;
+  private sizeDirty = true;
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
   private slow = 0;
   /** Set while checking whether the last resolution cut actually helped. */
@@ -40,7 +44,7 @@ export class Stage {
 
     canvas.addEventListener('webglcontextrestored', () => this.invalidate(true));
     new ResizeObserver(() => this.resize()).observe(canvas);
-    this.resize();
+    this.applySize();
     this.renderer.setAnimationLoop((t) => this.tick(t));
   }
 
@@ -49,13 +53,23 @@ export class Stage {
     if (shadows) this.renderer.shadowMap.needsUpdate = true;
   }
 
+  /** Resizing clears the canvas, so it waits for the next tick and is followed by a render at once. */
   private resize(): void {
+    this.sizeDirty = true;
+    this.needsFrame = true;
+  }
+
+  private applySize(): void {
+    this.sizeDirty = false;
     const el = this.renderer.domElement;
     const w = el.clientWidth || 1;
     const h = el.clientHeight || 1;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Upright iPad or Split View: keep the horizontal view so the room still fits.
+    const half = Math.tan((FOV / 2) * THREE.MathUtils.DEG2RAD) * Math.max(1, MIN_ASPECT / this.camera.aspect);
+    this.camera.fov = 2 * Math.atan(half) * THREE.MathUtils.RAD2DEG;
     this.camera.updateProjectionMatrix();
     this.invalidate();
   }
@@ -63,6 +77,7 @@ export class Stage {
   private tick(time: number): void {
     const ms = time - this.last;
     this.last = time;
+    if (this.sizeDirty) this.applySize();
     this.onFrame(Math.min(0.05, ms / 1000));
     if (!this.needsFrame) {
       this.slow = 0;

@@ -20,6 +20,22 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '
 
 const HAND_KEY = 'babi.hand';
 
+// Storage throws when the browser blocks site data; the game must still run.
+function loadHand(): string {
+  try {
+    return localStorage.getItem(HAND_KEY) === 'left' ? 'left' : 'right';
+  } catch {
+    return 'right';
+  }
+}
+function saveHand(hand: string): void {
+  try {
+    localStorage.setItem(HAND_KEY, hand);
+  } catch {
+    // Not remembered, nothing else to do.
+  }
+}
+
 /** Toolbar, colours, progress and toasts. Plain DOM: large targets, no text inputs (avoids iPad Scribble). */
 export class Hud {
   private readonly tools = new Map<ToolId, HTMLButtonElement>();
@@ -30,8 +46,8 @@ export class Hud {
   private readonly toastBox: HTMLDivElement;
   private toastTimer = 0;
 
-  constructor(root: HTMLElement, private readonly act: HudActions) {
-    root.dataset.hand = localStorage.getItem(HAND_KEY) === 'left' ? 'left' : 'right';
+  constructor(private readonly root: HTMLElement, private readonly act: HudActions) {
+    root.dataset.hand = loadHand();
 
     const top = el('div', 'progress', '', root);
     this.cleanBar = this.bar(top, 'Lau dọn', 'clean');
@@ -63,7 +79,7 @@ export class Hud {
     });
     this.button(side, '↔️', 'Đổi bên', () => {
       root.dataset.hand = root.dataset.hand === 'left' ? 'right' : 'left';
-      localStorage.setItem(HAND_KEY, root.dataset.hand);
+      saveHand(root.dataset.hand);
     });
     const modes: [FingerMode, string, string][] = [
       ['auto', '✋', 'Ngón tay: tự động'],
@@ -90,12 +106,18 @@ export class Hud {
     this.setBar(this.paintBar, paint);
   }
 
-  toast(text: string, action?: { label: string; run(): void }): void {
+  /** Stays until answered; separate from toasts so they cannot replace it. */
+  prompt(text: string, label: string, run: () => void): void {
+    const box = el('div', 'prompt', text, this.root);
+    el('button', '', label, box).onclick = run;
+    el('button', 'later', 'Để sau', box).onclick = () => box.remove();
+  }
+
+  toast(text: string): void {
     clearTimeout(this.toastTimer);
     this.toastBox.textContent = text;
-    if (action) el('button', 'toast-action', action.label, this.toastBox).onclick = action.run;
     this.toastBox.classList.add('on');
-    if (!action) this.toastTimer = window.setTimeout(() => this.toastBox.classList.remove('on'), 2800);
+    this.toastTimer = window.setTimeout(() => this.toastBox.classList.remove('on'), 2800);
   }
 
   private selectTool(id: ToolId): void {

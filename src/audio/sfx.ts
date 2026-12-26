@@ -26,6 +26,16 @@ export class Sfx {
     if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
+  /** Browsers stop our frame loop in the background, so the looping noise must be paused explicitly. */
+  setHidden(hidden: boolean): void {
+    if (!this.ctx || !this.rub) return;
+    if (hidden) {
+      this.rub.gain.gain.cancelScheduledValues(0);
+      this.rub.gain.gain.value = 0;
+      void this.ctx.suspend().catch(() => {});
+    } else this.unlock();
+  }
+
   /** Continuous rubbing/rolling noise; `speed` in m/s, 0 = silent. */
   stroke(tool: 'clean' | 'paint', speed: number, press: number): void {
     if (!this.ctx || !this.rub) return;

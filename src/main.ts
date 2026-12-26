@@ -33,7 +33,7 @@ function boot(): void {
     mountDebugPanel(root, game);
     Object.assign(window, { __game: game });
   }
-  registerPwa((text, action) => hud.toast(text, action));
+  registerPwa(hud);
 }
 
 try {

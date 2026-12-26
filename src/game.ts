@@ -6,7 +6,7 @@ import { Stage } from './render/stage';
 import { CameraRig } from './render/cameraRig';
 import { RoomView } from './render/roomView';
 import { ToolView } from './render/toolView';
-import { StrokeTool, type Refusal, type ToolId } from './tools/strokeTool';
+import { StrokeTool, type BrushPose, type Refusal, type ToolId } from './tools/strokeTool';
 import { Sfx } from './audio/sfx';
 
 const FINISH_AT = 0.95;
@@ -43,6 +43,7 @@ export class Game {
   private pendingMs = 0;
   private dryClock = 0;
   private hintLeft = 0;
+  private shown: { pose: BrushPose; tool: ToolId; color: string } | null = null;
 
   constructor(canvas: HTMLCanvasElement, level: LevelDef, private readonly on: GameEvents) {
     this.surfaces = buildSurfaces(level);
@@ -74,6 +75,7 @@ export class Game {
       canvas, this.router, () => this.sfx.unlock(), (zoom) => this.rig.drag(0, 0, zoom),
     );
     this.brush.pressureSupported = () => this.source.reading.pressureSupported;
+    document.addEventListener('visibilitychange', () => this.sfx.setHidden(document.hidden));
     this.room.updateVisibility(this.stage.camera.position);
     this.stage.onFrame = (dt) => this.frame(dt);
     this.emitProgress();
@@ -106,7 +108,7 @@ export class Game {
     this.animateSurfaces(dt);
 
     const active = this.brush.active;
-    this.sfx.stroke(this.brush.tool, active && dt > 0 ? this.brush.travelled / dt : 0, this.brush.pose?.press ?? 0);
+    this.sfx.stroke(this.brush.currentTool, active && dt > 0 ? this.brush.travelled / dt : 0, this.brush.pose?.press ?? 0);
     this.brush.travelled = 0;
     if (active) this.checkDone(active);
 
@@ -170,10 +172,15 @@ export class Game {
   private drawTool(): void {
     const p = this.brush.pose;
     if (!p) {
+      this.shown = null;
       if (this.toolView.hide()) this.stage.invalidate();
       return;
     }
-    this.toolView.show(this.brush.tool, p.surface, p.x, p.y, p.shape, p.angle, p.drawing, p.press, this.brush.color);
+    const { currentTool: tool, currentColor: color } = this.brush;
+    const last = this.shown;
+    if (last && last.pose === p && last.tool === tool && last.color === color) return;
+    this.shown = { pose: p, tool, color };
+    this.toolView.show(tool, p.surface, p.x, p.y, p.shape, p.angle, p.drawing, p.press, color);
     this.stage.invalidate();
   }
 

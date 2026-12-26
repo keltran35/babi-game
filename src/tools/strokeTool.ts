@@ -31,6 +31,8 @@ export class StrokeTool {
   pressureSupported: () => boolean = () => false;
   onRefused: (why: Refusal) => void = () => {};
 
+  /** Tool and colour are fixed for the length of a stroke, even if the other hand picks new ones. */
+  private held: { tool: ToolId; color: string } | null = null;
   private path: StrokePath | null = null;
   private angle = Math.PI / 2;
   private readonly ray = new THREE.Raycaster();
@@ -44,6 +46,14 @@ export class StrokeTool {
 
   get active(): Surface | null {
     return this.path?.surface ?? null;
+  }
+
+  get currentTool(): ToolId {
+    return this.held?.tool ?? this.tool;
+  }
+
+  get currentColor(): string {
+    return this.held?.color ?? this.color;
   }
 
   start(p: PointerSample): void {
@@ -60,6 +70,7 @@ export class StrokeTool {
       }
       this.loadPaint(s);
     }
+    this.held = { tool: this.tool, color: this.color };
     this.path = new StrokePath(s, this.tool === 'clean' ? Channel.Dirt : Channel.Paint);
     const { shape, press } = this.shape(p);
     this.leanAngle(p, hit, 1);
@@ -78,12 +89,13 @@ export class StrokeTool {
     const len = Math.hypot(dx, dy);
     if (!this.leanAngle(p, hit, 0.25) && len > 0.002)
       this.turnTo(Math.atan2(dy, dx) + Math.PI / 2, Math.min(1, len / 0.06));
-    this.path.moveTo(hit.x, hit.y, shape, this.angle, this.tuning[this.tool].softness);
+    this.path.moveTo(hit.x, hit.y, shape, this.angle, this.tuning[this.currentTool].softness);
     this.travelled += len;
     this.pose = { surface: hit.surface, x: hit.x, y: hit.y, shape, angle: this.angle, press, drawing: true };
   }
 
   end(): void {
+    this.held = null;
     this.path = null;
     this.pose = null;
   }
@@ -110,9 +122,9 @@ export class StrokeTool {
   }
 
   private shape(p: PointerSample): { shape: BrushShape; press: number } {
-    const t = this.tuning[this.tool];
+    const t = this.tuning[this.currentTool];
     const press = pressureCurve(p.pressure, t.pressureGamma, p.type === 'pen' && this.pressureSupported());
-    return { shape: brushShape(this.tool, t, press, p.altitude), press };
+    return { shape: brushShape(this.currentTool, t, press, p.altitude), press };
   }
 
   /** Aligns the brush across the pen's shaft. Returns false when the pen is too upright to tell. */

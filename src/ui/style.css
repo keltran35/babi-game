@@ -10,7 +10,8 @@ html, body {
 #hud button, .debug { pointer-events: auto; touch-action: manipulation; font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
-.toolbar, .sidebar { position: absolute; display: flex; flex-direction: column; gap: 10px; }
+/* The cards swallow input so a tap between buttons never paints the room behind them. */
+.toolbar, .sidebar { position: absolute; pointer-events: auto; touch-action: none; display: flex; flex-direction: column; gap: 10px; }
 /* The toolbar sits away from the drawing hand, clear of the bottom corners iPadOS reserves for pen swipes. */
 .toolbar { top: 50%; transform: translateY(-50%); left: 16px; background: var(--card); padding: 10px; border-radius: 26px; box-shadow: 0 6px 20px #7a4a3426; }
 .sidebar { top: 16px; right: 16px; }
@@ -38,8 +39,9 @@ html, body {
 
 .toast { position: absolute; left: 50%; bottom: 40px; transform: translate(-50%, 16px); opacity: 0; transition: .25s; background: #4b3426; color: #fff8ec; padding: 12px 22px; border-radius: 22px; font-weight: 600; max-width: 80%; text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
-.toast:not(.on) button { pointer-events: none !important; }
-#hud .toast-action { margin-left: 14px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 16px; background: #f0c465; color: #4b3426; font-weight: 700; }
+.prompt { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); pointer-events: auto; background: var(--card); padding: 10px 12px 10px 20px; border-radius: 22px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 20px #7a4a3440; }
+.prompt button { margin-left: 10px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 16px; background: #f0c465; font-weight: 700; }
+.prompt .later { background: none; }
 
 .debug { position: absolute; right: 16px; bottom: 60px; width: 230px; background: #fffaf0ee; border-radius: 14px; padding: 10px 14px; font-size: 13px; }
 [data-hand='left'] .debug { right: auto; left: 16px; }

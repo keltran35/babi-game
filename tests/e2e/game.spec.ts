@@ -83,8 +83,9 @@ test('pen cleans then paints a wall; palm does not move the camera', async ({ pa
   await page.screenshot({ path: info.outputPath('3-painting.png') });
   for (let i = 0; i < 3; i++) await penStroke(page, 'north', zigzag(5, 2.8, 0.12));
   expect((await state(page, 'north')).paintDone).toBe(true);
+});
 
-  await page.getByRole('button', { name: 'Lau', exact: true }).click();
+test('floor and window can be cleaned to a finish', async ({ page }, info) => {
   for (let i = 0; i < 3; i++) {
     await penStroke(page, 'floor', zigzag(5, 4, 0.15));
     await penStroke(page, 'glass0', zigzag(1.6, 1.3, 0.12));
@@ -122,12 +123,45 @@ test('stays inside the frame budget', async ({ page }) => {
   expect(info.triangles).toBeLessThanOrEqual(200_000);
 });
 
-test('stops drawing when nothing changes', async ({ page }) => {
+test('stops drawing when nothing changes, even under a resting cursor', async ({ page }) => {
+  await page.mouse.move(590, 480);
   await page.waitForTimeout(500);
   const frame = () => page.evaluate(() => (window as unknown as W).__game.stage.renderer.info.render.frame);
   const a = await frame();
   await page.waitForTimeout(500);
   expect(await frame()).toBe(a);
+});
+
+test('gaps in the toolbar do not reach the room', async ({ page }) => {
+  await page.getByRole('button', { name: 'Sơn', exact: true }).click();
+  const hit = await page.evaluate(() => {
+    const [a, b] = [...document.querySelectorAll('.toolbar .btn')].map((x) => x.getBoundingClientRect());
+    return document.elementFromPoint(a!.left + a!.width / 2, (a!.bottom + b!.top) / 2)?.id;
+  });
+  expect(hit).not.toBe('scene');
+});
+
+test('switching tool mid-stroke does not change the stroke', async ({ page }) => {
+  await page.mouse.move(590, 480);
+  await page.mouse.down();
+  const tools = await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    g.setTool('paint');
+    return [g.brush.currentTool, g.brush.tool];
+  });
+  expect(tools).toEqual(['clean', 'paint']);
+  await page.mouse.up();
+});
+
+test('the room fits on an upright iPad', async ({ page }, info) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath('portrait.png') });
+  const xs = await page.evaluate(() => {
+    const cam = (window as unknown as W).__game.stage.camera;
+    return [[-2.5, 0, 2], [2.5, 0, -2], [2.5, 0, 2], [-2.5, 0, -2]].map(([x, y, z]) => cam.position.clone().set(x!, y!, z!).project(cam).x);
+  });
+  for (const x of xs) expect(Math.abs(x)).toBeLessThan(1);
 });
 
 test('opens offline after the first visit', async ({ page, context }) => {

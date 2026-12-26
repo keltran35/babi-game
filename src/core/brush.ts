@@ -59,11 +59,15 @@ export class StrokePath {
     const len = Math.hypot(dx, dy);
     if (len === 0) return 0;
     const spacing = Math.max(0.01, Math.min(shape.rx, shape.ry) * 0.35);
+    const first = Math.max(0, spacing - this.left);
+    this.left = first > len ? this.left + len : (len - first) % spacing;
+    // Near a surface's horizon one pixel can span kilometres: only walk the part that touches the surface.
+    const reach = Math.max(shape.rx, shape.ry);
+    const [from, to] = clip(this.x, this.y, dx, dy, reach, this.surface.width, this.surface.height);
     let changed = 0;
-    let at = Math.max(0, spacing - this.left);
-    for (; at <= len; at += spacing)
+    const last = Math.min(len, to * len);
+    for (let at = first + Math.max(0, Math.ceil((from * len - first) / spacing)) * spacing; at <= last; at += spacing)
       changed += this.put(this.x + (dx * at) / len, this.y + (dy * at) / len, shape, angle, softness);
-    this.left = len - (at - spacing);
     this.x = x;
     this.y = y;
     return changed;
@@ -80,4 +84,21 @@ export class StrokePath {
     s.softness = softness;
     return this.surface.mask.stamp(this.channel, s);
   }
+}
+
+/** Range of t in 0..1 where (x,y) + t(dx,dy) is within `pad` of the w × h rectangle; empty when from > to. */
+function clip(x: number, y: number, dx: number, dy: number, pad: number, w: number, h: number): [number, number] {
+  let from = 0;
+  let to = 1;
+  for (const [p, d, max] of [[x, dx, w], [y, dy, h]] as const) {
+    if (d === 0) {
+      if (p < -pad || p > max + pad) return [1, 0];
+      continue;
+    }
+    const a = (-pad - p) / d;
+    const b = (max + pad - p) / d;
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return [from, to];
 }

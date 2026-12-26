@@ -87,6 +87,18 @@ describe('brush', () => {
     expect(run(200) / run(1)).toBeCloseTo(1, 1);
   });
 
+  it('stays instant when a stroke shoots off towards the horizon and back', () => {
+    const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
+    const path = new StrokePath(wall, Channel.Paint);
+    const shape = { rx: 0.2, ry: 0.08, strength: 1 };
+    path.begin(1, 1, shape, Math.PI / 2, 0);
+    const t = performance.now();
+    path.moveTo(1e7, 1, shape, Math.PI / 2, 0);
+    path.moveTo(1e7, 9e6, shape, Math.PI / 2, 0);
+    expect(performance.now() - t).toBeLessThan(100);
+    expect(paintAt(wall.mask, 4.9, 1)).toBeGreaterThan(170);
+  });
+
   it('pressure and lean grow the brush; pens without pressure get a neutral value', () => {
     const t = DEFAULT_TUNING.clean;
     const light = brushShape('clean', t, pressureCurve(0.1, 0.6, true), Math.PI / 2);

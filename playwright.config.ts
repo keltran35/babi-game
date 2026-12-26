@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
   fullyParallel: true,
-  workers: 2,
+  workers: 3,
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:4317',
