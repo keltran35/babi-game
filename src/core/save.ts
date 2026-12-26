@@ -132,6 +132,20 @@ export function captureSurface(s: Surface): SurfaceSave {
   return { ...s.mask.capture(), paint: s.paint, repairDone: s.repairDone, cleanDone: s.cleanDone, paintDone: s.paintDone };
 }
 
+/**
+ * For a wall that got a door after it was saved: what was left to do may have been just there,
+ * and then there is nothing left to touch.
+ */
+export function catchUp(s: Surface): void {
+  if (!s.opening) return;
+  if (!s.repairDone && s.mask.repairProgress() >= FINISH_AT) s.repairDone = s.mask.settle(Channel.Damage, 255);
+  if (s.repairDone && !s.cleanDone && s.mask.cleanProgress() >= FINISH_AT) s.cleanDone = s.mask.settle(Channel.Dirt, 255);
+  if (s.cleanDone && !s.paintDone && s.paint && s.mask.paintProgress() >= FINISH_AT && !s.mask.missingStrips().length) {
+    s.paintDone = true;
+    s.mask.closeGaps();
+  }
+}
+
 export function restoreSurface(s: Surface, from: SurfaceSave): void {
   s.paint = from.paint;
   s.repairDone = from.repairDone;

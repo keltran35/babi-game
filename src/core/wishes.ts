@@ -118,7 +118,7 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
       id: 'corner', when: n('plant') > 0, text: 'Cho một góc phòng có cây xanh',
       met: (c) => tagged(c, 'plant').some((p) => {
         const at = c.items.stand(p);
-        return Math.min(at.x, W - at.x) <= 0.6 && Math.min(at.y, D - at.y) <= 0.6;
+        return !c.items.isOutside(at.x, at.y) && Math.min(at.x, W - at.x) <= 0.6 && Math.min(at.y, D - at.y) <= 0.6;
       }),
     },
     {
@@ -139,7 +139,7 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
       met: (c) => tagged(c, 'bed').some((b) => {
         const d = c.items.def(b).d / 2;
         const [x, y] = [b.x - Math.sin(b.rot) * d, b.y + Math.cos(b.rot) * d];
-        return Math.min(x, y, W - x, D - y) <= 0.12;
+        return !c.items.isOutside(b.x, b.y) && Math.min(x, y, W - x, D - y) <= 0.12;
       }),
     },
     { id: 'bedside', when: n('bed') > 0 && n('lamp') > 0, text: 'Có đèn ngủ cạnh giường', met: near('lamp', 'bed', 1.5) },

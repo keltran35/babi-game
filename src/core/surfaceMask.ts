@@ -460,10 +460,12 @@ export class SurfaceMask {
 
   restore(mask: Uint8Array, base: Uint8Array): void {
     for (let k = 0; k < N; k++) {
-      this.data[k * 4] = mask[k * 3]!;
+      // Doors came later than some saves: nothing is left to do where they are.
+      const there = this.excluded[k] ? 0 : 1;
+      this.data[k * 4] = mask[k * 3]! * there;
       this.data[k * 4 + 1] = mask[k * 3 + 1]!;
       this.data[k * 4 + 2] = 0;
-      this.data[k * 4 + 3] = mask[k * 3 + 2]!;
+      this.data[k * 4 + 3] = mask[k * 3 + 2]! * there;
     }
     this.base.set(base);
     this.wet = false;

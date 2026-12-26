@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AWNING, SHUTTER } from '../core/items';
 import type { LevelDef, Surface } from '../core/room';
-import { SurfaceView } from './surfaceView';
+import { WALL, outsideOf } from '../core/openings';
+import { doorGeometry, frontGeometry, outsideGeometry } from './fronts';
+import { SurfaceView, around } from './surfaceView';
 import { makeGrain } from './textures';
 import { makeFloorArray } from './floors';
 import { makePaperArray } from './papers';
-
-const WALL = 0.14;
 
 /** Textures every room shares: slow to draw, so a second view of a room borrows them. */
 export interface Looks {
@@ -56,11 +56,13 @@ export class RoomView {
         this.group.add(g);
         this.walls.push({ surface: s, group: g });
         const alongX = Math.abs(s.u[0]) > 0.5;
-        const slabWall = this.box(alongX ? W + WALL * 2 : WALL, H, alongX ? WALL : D, plaster);
-        slabWall.position.set(
-          -s.normal[0] * (W / 2 + WALL / 2 + 0.002), H / 2, -s.normal[2] * (D / 2 + WALL / 2 + 0.002),
-        );
-        g.add(slabWall, this.skirting(s, skirting));
+        const past = alongX ? WALL : 0; // these two walls close the corners
+        const o = s.opening;
+        const solid = o?.through ? around(-past, s.width + past, H, o) : [[-past, s.width + past, 0, H] as const];
+        g.add(this.boxes(s, plaster, solid.map(([x0, x1, y0, y1]) => [x1 - x0, y1 - y0, WALL, (x0 + x1) / 2, (y0 + y1) / 2]), -WALL - 0.002, false));
+        const foot = o ? [[0, o.x], [o.x + o.w, s.width]] : [[0, s.width]];
+        g.add(this.boxes(s, skirting, foot.map(([a, b]) => [b! - a!, 0.09, 0.02, (a! + b!) / 2, 0.045]), 0, false));
+        if (o) this.addOpening(level, s, g, base);
         if (level.pipes) g.add(this.pipes(s, pipe));
         if (level.cornice) g.add(this.boxes(s, wood, [[s.width, 0.05, 0.07, s.width / 2, s.height - 0.025], [s.width, 0.07, 0.035, s.width / 2, s.height - 0.085]]));
         if (level.beams) g.add(this.boxes(s, wood, [[s.width, 0.14, 0.05, s.width / 2, s.height - 0.07], [0.09, s.height, 0.045, 0.045, s.height / 2], [0.09, s.height, 0.045, s.width - 0.045, s.height / 2]]));
@@ -75,13 +77,32 @@ export class RoomView {
     }
   }
 
-  /** Boxes on a wall, merged into one draw call: width, height, depth, then centre along and up the wall. */
-  private boxes(s: Surface, material: THREE.Material, list: [w: number, h: number, d: number, x: number, y: number][]): THREE.Mesh {
+  /** A door in the wall, or an open front with what lies outside it. */
+  private addOpening(level: LevelDef, s: Surface, wall: THREE.Group, cut: THREE.Material): void {
+    const o = s.opening!;
+    const painted = this.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+    const add = (to: THREE.Group, geometry: THREE.BufferGeometry, casts: boolean) => {
+      const mesh = new THREE.Mesh(this.own(geometry), painted);
+      mesh.castShadow = casts;
+      mesh.receiveShadow = true;
+      to.add(this.onWall(s, mesh, 0, 0));
+    };
+    if (!o.through) return add(wall, doorGeometry(level, o, s.width), false);
+    add(wall, frontGeometry(level, o, s.width), true);
+    // Outside stays in view when the wall is cut away, and so does the foot of the wall, to show where the way in is.
+    add(this.group, outsideGeometry(level, outsideOf(level)!, o, s.width), false);
+    const past = Math.abs(s.u[0]) > 0.5 ? WALL : 0;
+    this.group.add(this.boxes(s, cut, [[-past, o.x], [o.x + o.w, s.width + past]].map(([a, b]) => [b! - a!, 0.1, WALL - 0.01, (a! + b!) / 2, 0.05]), -WALL + 0.003, false));
+  }
+
+  /** Boxes on a wall, merged into one draw call: width, height, depth, then centre along and up the wall. `out` is where their backs are. */
+  private boxes(s: Surface, material: THREE.Material, list: [w: number, h: number, d: number, x: number, y: number][], out = 0, casts = true): THREE.Mesh {
     const parts = list.map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x - s.width / 2, y, d / 2));
     const mesh = new THREE.Mesh(this.own(mergeGeometries(parts)), material);
     parts.forEach((p) => p.dispose());
-    mesh.castShadow = mesh.receiveShadow = true;
-    return this.onWall(s, mesh, 0, 0);
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
+    return this.onWall(s, mesh, 0, out);
   }
 
   private shutters(s: Surface, w: LevelDef['windows'][number], material: THREE.Material): THREE.Mesh {
@@ -121,10 +142,6 @@ export class RoomView {
     );
     mesh.position.set(...s.origin).addScaledVector(new THREE.Vector3(...s.u), s.width / 2).addScaledVector(new THREE.Vector3(...s.normal), out).setY(y);
     return mesh;
-  }
-
-  private skirting(s: Surface, material: THREE.Material): THREE.Mesh {
-    return this.onWall(s, this.box(s.width, 0.09, 0.02, material), 0.045, 0.01);
   }
 
   /** Two exposed pipes under the ceiling. */

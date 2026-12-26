@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { box, deliver, drag, placed, ready, still, type P3, type W } from './helpers';
+import { box, deliver, drag, layFloor, placed, ready, still, type P3, type W } from './helpers';
 
 let errors: string[];
 test.beforeEach(async ({ page }) => {
@@ -187,4 +187,22 @@ test('saving survives a dropped connection, a failed import, and a save made jus
   await ready(page);
   expect((await placed(page)).map((p) => p.item)).toEqual(['chair']);
   expect(await page.evaluate(() => (window as unknown as W).__game.items.openBoxes().length)).toBe(5);
+});
+
+test('a stool carried out of the shop stands on the pavement and is still there next time', async ({ page }, info) => {
+  await page.goto('/?room=pho&debug');
+  await ready(page);
+  await deliver(page, false);
+  await layFloor(page);
+  await still(page);
+  await drag(page, [await box(page, 'c'), [3, 1, 0], [3, -1, 0]]);
+  await still(page);
+  await page.screenshot({ path: info.outputPath('pavement.png') });
+  const out = (await placed(page)).filter((p) => p.y < 0);
+  expect(out).toHaveLength(1);
+  expect(out[0]).toMatchObject({ item: 'p-stool', on: 'floor' });
+  await page.evaluate(() => (window as unknown as W).__save.flush());
+  await page.reload();
+  await ready(page);
+  expect((await placed(page)).filter((p) => p.y < 0)).toEqual(out);
 });

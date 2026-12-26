@@ -1,10 +1,11 @@
 import { Channel } from './core/surfaceMask';
+import { extentOf } from './core/openings';
 import { FINISH_AT, buildSurfaces, type LevelDef, type Surface } from './core/room';
 import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
 import { makeWishes, type Wish } from './core/wishes';
 import { lenders, wishCount } from './content/levels';
 import { History } from './core/history';
-import { SCHEMA_VERSION, TIMES, captureSurface, restoreSurface, type TimeOfDay, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
+import { SCHEMA_VERSION, TIMES, captureSurface, catchUp, restoreSurface, type TimeOfDay, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
 import { PointerRouter } from './input/router';
 import { PointerSource } from './input/pointerSource';
 import { Stage } from './render/stage';
@@ -113,8 +114,8 @@ export class Game {
 
     this.sfx = new Sfx(level.seed, FOLK.has(level.style));
     this.sfx.time = this.time;
-    this.stage = new Stage(canvas, level.room);
-    this.rig = new CameraRig(this.stage.camera, level.room);
+    this.stage = new Stage(canvas, extentOf(level));
+    this.rig = new CameraRig(this.stage.camera, extentOf(level));
     this.room = new RoomView(level, this.surfaces);
     this.itemsView = new ItemsView(this.items, this.surfaces);
     this.stage.scene.add(this.room.group, this.itemsView.group, this.toolView.group, this.specks.points);
@@ -357,12 +358,15 @@ export class Game {
     }
     for (const s of this.surfaces) {
       const from = saved.surfaces[s.id];
-      if (from) restoreSurface(s, from);
+      if (!from) continue;
+      restoreSurface(s, from);
+      catchUp(s);
     }
     this.thumb = saved.meta.thumb;
     if (saved.meta.time && TIMES.includes(saved.meta.time)) this.time = saved.meta.time;
     this.items.delivered = saved.meta.delivered;
     this.items.restore(saved.meta.items);
+    this.items.clearDoorway();
     // Saved between finishing the last wall and the delivery.
     if (this.currentStep() === 'furnish') this.items.delivered = true;
     this.items.clearBoxes();

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Opening } from '../core/openings';
 import { MASK_SIZE } from '../core/surfaceMask';
 import type { Surface } from '../core/room';
 import { FLOORS } from './floors';
@@ -105,7 +107,7 @@ totalEmissiveRadiance += vec3(1.0, 0.95, 0.8) * smoothstep(0.12, 0.0, band) * 0.
 
 /** Draws one Surface, uploading its mask only when it changed. */
 export class SurfaceView {
-  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly maskTex: THREE.DataTexture;
   private readonly baseTex: THREE.DataTexture;
   private dataVersion = -1;
@@ -147,7 +149,7 @@ export class SurfaceView {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, gWet);')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GLOW}`);
     };
-    const geometry = new THREE.PlaneGeometry(width, height);
+    const geometry = plane(width, height, surface.opening?.through ? surface.opening : null);
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.receiveShadow = surface.kind !== 'glass';
     const u = new THREE.Vector3(...surface.u);
@@ -190,6 +192,26 @@ export class SurfaceView {
     this.maskTex.dispose();
     this.baseTex.dispose();
   }
+}
+
+/** A wall's face, left out where the front stands open. */
+function plane(width: number, height: number, o: Opening | null): THREE.BufferGeometry {
+  if (!o) return new THREE.PlaneGeometry(width, height);
+  const parts = around(0, width, height, o).map(([x0, x1, y0, y1]) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate((x0 + x1 - width) / 2, (y0 + y1 - height) / 2, 0);
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (x0 + uv.getX(i) * (x1 - x0)) / width, (y0 + uv.getY(i) * (y1 - y0)) / height);
+    return g;
+  });
+  const merged = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+/** The parts of a wall from `from` to `to` that are left beside and above its door: x0, x1, y0, y1. */
+export function around(from: number, to: number, height: number, o: Opening): [number, number, number, number][] {
+  const all: [number, number, number, number][] = [[from, o.x, 0, height], [o.x + o.w, to, 0, height], [o.x, o.x + o.w, o.h, height]];
+  return all.filter(([x0, x1, y0, y1]) => x1 - x0 > 1e-3 && y1 - y0 > 1e-3);
 }
 
 function dataTexture(data: Uint8Array<ArrayBuffer>): THREE.DataTexture {

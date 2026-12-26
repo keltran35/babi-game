@@ -1,3 +1,4 @@
+import { openingOf, yardOf, type Area, type Opening } from './openings';
 import { mulberry32 } from './random';
 import { hitPlane, pickSurface, type LevelDef, type Surface, type Vec3 } from './room';
 
@@ -93,9 +94,14 @@ export class RoomItems {
   /** Boxes are delivered once cleaning and painting are done. */
   delivered = false;
   readonly total: number;
+  private readonly opening: Opening | null;
+  /** Where things can stand outside. */
+  readonly yard: Area | null;
 
   constructor(readonly level: LevelDef, private readonly surfaces: readonly Surface[], catalog: readonly ItemDef[]) {
     this.defs = new Map(catalog.map((d) => [d.id, d]));
+    this.opening = openingOf(level);
+    this.yard = yardOf(level);
     for (const b of level.boxes)
       for (const id of b.items) if (!this.defs.has(id)) throw new Error(`Box ${b.id}: unknown item "${id}"`);
     this.total = level.boxes.reduce((n, b) => n + b.items.length, 0);
@@ -206,6 +212,29 @@ export class RoomItems {
     }
   }
 
+  /** Moves what hung where a door is now, in rooms saved before there were doors. What fits nowhere goes back in its box. */
+  clearDoorway(): void {
+    for (const p of this.placedList.filter((q) => this.def(q).kind === 'wall' && this.inDoorway(q))) {
+      const spots = [p];
+      const walls = this.surfaces.filter((s) => s.kind === 'wall').sort((a, b) => Number(b.id === p.on) - Number(a.id === p.on));
+      for (const s of walls) for (const y of [p.y, 1.6, s.height]) for (let x = 0; x <= s.width; x += 0.1) spots.push({ ...p, on: s.id, x, y });
+      this.placedList = this.placedList.filter((q) => q !== p);
+      const free = spots.map((s) => this.settle(s)).find((s) => this.fits(s));
+      if (free) this.placedList.push(free);
+    }
+  }
+
+  private inDoorway(p: Placed): boolean {
+    const o = this.opening;
+    return o !== null && p.on === o.wall && overlap(this.rect(p), { x: o.x + o.w / 2, y: o.h / 2, w: o.w + FRAME * 2, h: o.h + FRAME * 2, rot: 0 });
+  }
+
+  /** Beyond the front wall of a room that has something out there. */
+  isOutside(x: number, y: number): boolean {
+    const { width: W, depth: D } = this.level.room;
+    return this.yard !== null && { south: y < 0, north: y > D, west: x < 0, east: x > W }[this.opening!.wall]!;
+  }
+
   /** Removes trash within `radius` of the floor path from a to b, so fast sweeps miss nothing. */
   sweep(a: readonly [number, number], b: readonly [number, number], radius: number): TrashPiece[] {
     const dx = b[0] - a[0];
@@ -285,7 +314,15 @@ export class RoomItems {
       if (best) return this.settle(best.p);
     }
     const hit = hitPlane(floor, from, dir);
-    return hit && this.settle({ ...p, on: 'floor', x: hit.x + offset[0], y: hit.y + offset[1], level: 0 });
+    if (!hit) return null;
+    const to = { ...p, on: 'floor', x: hit.x + offset[0], y: hit.y + offset[1], level: 0 };
+    // Pointing at a wall means up against it, not out on the street behind it.
+    const seen = this.yard && pickSurface(this.surfaces, from, dir);
+    if (seen && seen.surface.kind !== 'floor') {
+      to.x = within(to.x, 0, this.level.room.width);
+      to.y = within(to.y, 0, this.level.room.depth);
+    }
+    return this.settle(to);
   }
 
   /** Which board of a piece of furniture a ray points at, in the furniture's own coordinates. */
@@ -353,6 +390,10 @@ export class RoomItems {
     const me = this.rect(p);
     const c = this.clamp(p);
     if (Math.hypot(c.x - p.x, c.y - p.y) > SLACK) return false;
+    if (p.on === 'floor' && this.isOutside(p.x, p.y)) {
+      const { x0, x1, y0, y1 } = this.yard!;
+      if (extent(me, 1, 0) * 2 > x1 - x0 + SLACK || extent(me, 0, 1) * 2 > y1 - y0 + SLACK) return false; // a bed is too long for the pavement
+    }
     const base = this.find(p.on);
     if (base) {
       const tops = this.def(base).tops!;
@@ -376,7 +417,7 @@ export class RoomItems {
         if (w.wall === p.on && overlap(me, { x: w.x + w.w / 2, y: w.y + (w.h + up) / 2, w: w.w + (this.level.shutters ? SHUTTER + FRAME : FRAME) * 2, h: w.h + up + FRAME * 2, rot: 0 }))
           return false;
       }
-    return true;
+    return def.kind !== 'wall' || !this.inDoorway(p);
   }
 
   private supports(p: Placed): boolean {
@@ -402,7 +443,8 @@ export class RoomItems {
     const b = base && this.def(base);
     const surface = this.surfaces.find((q) => q.id === p.on);
     const side = b?.side && p.level < b.tops!.length - 1 ? b.side : 0;
-    const [x0, x1, y0, y1] = b ? [side - b.w / 2, b.w / 2 - side, -b.d / 2, b.d / 2] : [0, surface?.width ?? 0, 0, surface?.height ?? 0];
+    const out = p.on === 'floor' && this.isOutside(p.x, p.y) ? this.yard : null;
+    const [x0, x1, y0, y1] = out ? [out.x0, out.x1, out.y0, out.y1] : b ? [side - b.w / 2, b.w / 2 - side, -b.d / 2, b.d / 2] : [0, surface?.width ?? 0, 0, surface?.height ?? 0];
     return { ...p, x: within(p.x, x0 + hx, x1 - hx), y: within(p.y, y0 + hy, y1 - hy) };
   }
 
