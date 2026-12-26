@@ -124,11 +124,20 @@ test('one finger works, two fingers zoom to where they are and come back', async
   const before = await at(px, py);
   await pinch(30, 70, px, py);
   const after = await at(px, py);
-  expect(Math.hypot(after[0]! - before[0]!, after[1]! - before[1]!)).toBeLessThan(0.6);
+  expect(Math.hypot(after[0]! - before[0]!, after[1]! - before[1]!)).toBeLessThan(0.3);
   const near = await roomBox(page);
   expect(near.right - near.left).toBeGreaterThan((start.right - start.left) * 1.5);
 
-  await pinch(120, 30, cx, cy);
+  // A few more pinches bring the small things close.
+  for (let i = 0; i < 3; i++) await pinch(30, 90, cx, cy);
+  const gap = await page.evaluate(() => {
+    const { camera } = (window as unknown as W).__game.stage;
+    const dir = camera.position.clone().set(0, 0, -1).transformDirection(camera.matrixWorld);
+    return camera.position.y / -dir.y;
+  });
+  expect(gap).toBeLessThan(2.2);
+
+  for (let i = 0; i < 4; i++) await pinch(120, 30, cx, cy);
   await pinch(60, 58, cx, cy);
   const back = await roomBox(page);
   expect(Math.abs((back.left + back.right) / 2 - (start.left + start.right) / 2)).toBeLessThan(25);
