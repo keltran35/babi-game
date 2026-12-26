@@ -71,6 +71,7 @@ export class Sfx {
     if (!this.ctx) return;
     // iPadOS reports "interrupted" after a call or app switch, not only "suspended".
     if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+    this.playMusic(); // tries again if the piano could not be fetched
   }
 
   /** Browsers stop our frame loop in the background, so sound must be paused explicitly. */
@@ -84,7 +85,6 @@ export class Sfx {
       void this.ctx.suspend().catch(() => {});
     } else {
       this.unlock();
-      this.playMusic();
     }
   }
 
@@ -225,7 +225,7 @@ export class Sfx {
 
   /** A short burst of filtered noise. */
   private hiss(freq: number, delay: number, length: number, volume: number): void {
-    if (!this.ctx || !this.bus || this.quiet) return;
+    if (this.ctx?.state !== 'running' || !this.bus || this.quiet) return; // else it would wait and sound later
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
@@ -241,7 +241,7 @@ export class Sfx {
   }
 
   private note(freq: number, delay: number, length: number, volume: number): void {
-    if (!this.ctx || !this.bus || this.quiet) return;
+    if (this.ctx?.state !== 'running' || !this.bus || this.quiet) return; // else it would wait and sound later
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();

@@ -3,9 +3,10 @@ import { expect, test } from '@playwright/test';
 import { deliver, drag, fillRoom, ready, still, type W } from './helpers';
 
 let errors: string[];
+// Chrome remarks that audio is opened before a touch; that is on purpose, and the music test proves a touch starts it.
 test.beforeEach(async ({ page }) => {
   errors = [];
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|willReadFrequently/i.test(m.text()) && errors.push(m.text()));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|willReadFrequently|AudioContext was not allowed/i.test(m.text()) && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('/?room=attic&debug');
   await ready(page);
@@ -99,6 +100,11 @@ test('music and sound switch off separately and stay off', async ({ page }) => {
   expect(await audio()).toEqual({ muted: false, music: true });
   await expect.poll(() => page.evaluate(() => !!(window as unknown as { __game: { sfx: { music: object | null } } }).__game.sfx.music)).toBe(true); // the piano arrived
   await page.getByRole('button', { name: 'Cài đặt' }).click();
+  const clock = () => page.evaluate(() => {
+    const { ctx } = (window as unknown as { __game: { sfx: { ctx: AudioContext } } }).__game.sfx;
+    return ctx.state === 'running' ? ctx.currentTime : 0;
+  });
+  await expect.poll(clock).toBeGreaterThan(0.2); // a real tap set it going
   await page.getByRole('button', { name: 'Nhạc' }).click();
   expect(await audio()).toEqual({ muted: false, music: false });
   await page.getByRole('button', { name: 'Âm thanh' }).click();
@@ -126,4 +132,21 @@ test('cleaning throws up suds that settle', async ({ page }) => {
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)).toBe(true);
   await still(page);
+});
+
+test('music comes back after the piano could not be fetched', async ({ page }) => {
+  const piano = () => page.evaluate(() => !!(window as unknown as { __game: { sfx: { music: object | null } } }).__game.sfx.music);
+  let blocked = 0;
+  await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); });
+  await page.route('**/*.mp3', (route) => (blocked++, route.fulfill({ status: 503 })));
+  await page.reload();
+  await ready(page);
+  await expect.poll(() => blocked).toBeGreaterThan(0);
+  expect(await piano()).toBe(false);
+  await page.unroute('**/*.mp3');
+  await expect.poll(async () => {
+    await page.getByRole('button', { name: 'Lau', exact: true }).click(); // any button will do
+    return piano();
+  }).toBe(true);
+  errors = errors.filter((e) => !e.includes('503'));
 });

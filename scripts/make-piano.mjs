@@ -12,7 +12,13 @@ const to = join(import.meta.dirname, '../src/audio/piano');
 mkdirSync(to, { recursive: true });
 
 let seed = 7;
-const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1;
+// The same generator as src/core/random.ts: a short cycle here would be heard as a flutter in the echo.
+const rnd = () => {
+  seed = (seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 2147483648 - 1;
+};
 const echo = [0, 1].map(() => {
   let low = 0;
   return Float32Array.from({ length: RATE * 2 }, (_, i) => (low += (rnd() - low) * 0.22) * Math.exp((-3.2 * i) / RATE) * Math.min(1, i / 900));
