@@ -22,8 +22,8 @@ export interface RouterHandlers {
   strokeMove(s: PointerSample): void;
   strokeEnd(): void;
   hover(s: PointerSample | null): void;
-  /** Drag in px plus zoom ratio (> 1 = fingers spread). */
-  camera(dx: number, dy: number, zoom: number): void;
+  /** Drag in px plus zoom ratio (> 1 = fingers spread); `at` is the middle of the fingers. */
+  camera(dx: number, dy: number, zoom: number, at?: { x: number; y: number }): void;
   penDetected(): void;
   /** Quick tap with several fingers: 2 = undo, 3 = redo. */
   tap(fingers: number): void;
@@ -184,7 +184,7 @@ export class PointerRouter {
       this.moving = true;
       this.tapValid = false;
     } else {
-      this.on.camera(x - this.cx, y - this.cy, this.spread > 0 && d > 0 ? d / this.spread : 1);
+      this.on.camera(x - this.cx, y - this.cy, this.spread > 0 && d > 0 ? d / this.spread : 1, { x, y });
     }
     this.cx = x;
     this.cy = y;

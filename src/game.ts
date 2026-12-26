@@ -180,7 +180,7 @@ export class Game {
       strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand : this.gesture === 'tile' ? this.layer : this.brush).move(p)),
       strokeEnd: () => this.endGesture(),
       hover: (p) => this.brush.hover(this.tool === 'hand' || this.tool === 'tile' || this.tool === 'paper' ? null : p),
-      camera: (dx, dy, zoom) => this.rig.drag(dx, dy, zoom),
+      camera: (dx, dy, zoom, at) => this.rig.drag(dx, dy, zoom, at && this.stage.fromRoom(at.x, at.y)),
       penDetected: on.penDetected,
       tap: (n) => (n === 2 ? this.undo() : n === 3 && this.redo()),
     });
@@ -491,6 +491,7 @@ export class Game {
       this.updateVisibility();
       this.stage.invalidate();
     }
+    if (!this.gesture) this.stage.glide(dt);
     this.animateSurfaces(dt);
     if (this.fade && (this.fade.t > 0 || this.stage.prepared)) {
       const f = this.fade;

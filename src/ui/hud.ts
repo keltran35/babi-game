@@ -42,6 +42,9 @@ export interface ActionState {
   depot: boolean;
 }
 
+/** The same phone layouts as in style.css. */
+const TALL = '(max-width: 500px) and (min-height: 501px)';
+const WIDE = '(max-height: 500px)';
 const HAND_KEY = 'babi.hand';
 const SOUND_KEY = 'babi.sound';
 const MUSIC_KEY = 'babi.music';
@@ -51,6 +54,9 @@ const BAR_NAMES: Record<keyof Progress, string> = { trash: 'Dọn rác', repair:
 
 /** Toolbar, panels, progress and toasts. Plain DOM: large targets, no text inputs (avoids iPad Scribble). */
 export class Hud {
+  /** On phones: where the middle of the free space is, in pixels from the middle of the screen, and the scale at which the room fits it. */
+  onRoom: (x: number, y: number, scale: number) => void = () => {};
+  private readonly resized = new ResizeObserver(() => this.arrange());
   private readonly tools = new Map<ToolId, HTMLButtonElement>();
   private readonly panels: Partial<Record<ToolId, HTMLElement>>;
   private readonly bars = new Map<string, HTMLElement>();
@@ -102,6 +108,7 @@ export class Hud {
     const side = el('div', 'sidebar', '', root);
     this.button(side, '🏠', 'Phòng', () => act.home());
     this.wishBtn = this.button(side, '💌', 'Nguyện vọng', () => (this.wishBox.hidden = !this.wishBox.hidden));
+    this.wishBtn.classList.add('count');
     this.timeBtn = this.button(side, ...TIME_LOOK.day, () => act.light());
     this.button(side, '📷', 'Chụp ảnh', () => act.photo());
     this.undoBtn = this.button(side, '↩️', 'Hoàn tác', () => act.undo());
@@ -139,7 +146,8 @@ export class Hud {
     this.button(menu, '↔️', 'Đổi bên', () => {
       root.dataset.hand = root.dataset.hand === 'left' ? 'right' : 'left';
       savePref(HAND_KEY, root.dataset.hand);
-    });
+      this.arrange();
+    }).classList.add('swap');
     const modes: [FingerMode, string, string][] = [
       ['auto', '✋', 'Ngón tay: tự động'],
       ['camera', '🔄', 'Ngón tay: chỉ xoay'],
@@ -163,8 +171,48 @@ export class Hud {
     this.prompts = el('div', 'prompts', '', root);
     this.toastBox = el('div', 'toast', '', root);
     this.toastBox.setAttribute('role', 'status');
+    for (const box of [root, top, bar, side, paint, floor, paper]) this.watch(box);
     this.setTool('hand');
     this.actions({ undo: false, redo: false, rotate: false, store: false, dye: false, depot: false });
+  }
+
+  /** Phones have no room to spare: everything that opens at an edge moves the room, and the messages, out of its way. */
+  arrange(): void {
+    const { root } = this;
+    const [w, h] = [root.clientWidth, root.clientHeight];
+    const tall = matchMedia(TALL).matches;
+    if (!tall && !matchMedia(WIDE).matches) {
+      root.style.removeProperty('--sheet');
+      this.onRoom(0, 0, 1);
+      return;
+    }
+    let [left, right, bottom] = [0, w, h];
+    const top = root.querySelector('.progress')!.getBoundingClientRect().bottom;
+    for (const box of root.querySelectorAll('.toolbar, .sidebar, .panel, .depot')) {
+      const r = box.getBoundingClientRect();
+      if (!r.height || !r.width) continue;
+      if (box.matches('.depot') || (tall && !box.matches('.sidebar'))) bottom = Math.min(bottom, r.top);
+      else if (tall) continue;
+      else if (r.left + r.right < w) left = Math.max(left, r.right);
+      else right = Math.min(right, r.left);
+    }
+    root.style.setProperty('--sheet', `${h - bottom}px`);
+    // The buttons of a selected piece only count beside an open panel: the room must not jump at every tap on a chair.
+    const held = root.querySelector('.held')!.getBoundingClientRect();
+    if (held.width && root.querySelector('.panel:not([hidden])')) {
+      if (tall) bottom -= held.height + 10;
+      else if (held.left + held.right < w) left = Math.max(left, held.right);
+      else right = Math.min(right, held.left);
+    }
+    // A room as first seen, unscaled: nearly the full width upright, three quarters of the height on its side.
+    const [rw, rh] = tall ? [w * 0.92, w * 0.8] : [h * 0.94, h * 0.8];
+    const scale = Math.max(0.6, Math.min(1, (right - left) / rw, (bottom - top) / rh));
+    this.onRoom(Math.round((left + right - w) / 2), Math.round((top + bottom - h) / 2), scale);
+  }
+
+  /** Lets the layout follow a box that opens, closes or changes size. */
+  watch(box: HTMLElement): void {
+    this.resized.observe(box);
   }
 
   progress(p: Progress): void {
@@ -205,6 +253,7 @@ export class Hud {
       paint.root.classList.add('dye');
       paint.root.hidden = true;
       this.root.append(paint.root);
+      this.watch(paint.root);
       this.dyePanel = { root: paint.root, paint };
     }
     this.dyePanel.root.hidden = !this.dyePanel.root.hidden;

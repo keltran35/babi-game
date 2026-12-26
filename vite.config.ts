@@ -18,7 +18,7 @@ export default defineConfig({
         description: 'Dọn dẹp, sơn sửa và trang trí lại căn gác cũ của bà.',
         lang: 'vi',
         display: 'fullscreen',
-        orientation: 'landscape',
+        orientation: 'any',
         background_color: '#f3e4cf',
         theme_color: '#f3e4cf',
         icons: [

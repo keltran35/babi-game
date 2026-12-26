@@ -7,6 +7,7 @@
 - [x] **M4 Chiều sâu**: 10 style, đơn đặt hàng vô tận, nguyện vọng và tim, sửa tường, giấy dán, đổi màu đồ, đồ hiếm
 - [x] **M4b Quán xá Việt Nam**: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt tóc, nhà ngày Tết; đơn mở quán vô tận; nguyện vọng riêng từng quán
 - [ ] **M5 Mỹ thuật, âm thanh**: ánh sáng sáng/chiều/tối, đèn sáng được, hiệu ứng hạt, SFX theo chất liệu, nhạc nền, ảnh trước/sau. *Chờ duyệt*
+- [x] **M5b Điện thoại**: bố cục dọc và ngang, phóng to vào chỗ hai ngón
 - [ ] **M6 Phát hành**: onboarding, hướng dẫn cài trên iPad, thử trên iPad thật (bản web đã lên GitHub Pages)
 
 M4 chen vào theo phản hồi sau M3: chơi vẫn hết quá nhanh, cần thứ giữ chân hàng giờ.

@@ -140,6 +140,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     game.fetch(id);
   }, () => hearts.total);
   root.append(depot.root);
+  hud.watch(depot.root);
   const leave = async () => {
     game.takeThumb();
     await slot?.flush();
@@ -191,6 +192,8 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     },
     dirty: (id) => slot?.mark(id),
   });
+  hud.onRoom = (...free) => game.stage.aim(...free);
+  hud.arrange();
   hud.setTool(game.tool);
   hud.time(game.time);
   root.addEventListener('click', () => game.sfx.unlock(), true); // buttons may be touched before the room is
@@ -237,6 +240,6 @@ boot().catch((error: unknown) => {
   console.error(error);
   const box = document.createElement('div');
   box.id = 'fatal';
-  box.textContent = 'Không mở được đồ họa 3D. Hãy cập nhật iPadOS hoặc trình duyệt rồi thử lại.';
+  box.textContent = 'Không mở được đồ họa 3D. Hãy cập nhật máy hoặc trình duyệt rồi thử lại.';
   document.body.append(box);
 });

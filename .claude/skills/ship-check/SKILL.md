@@ -34,7 +34,7 @@ Unit tests and e2e overload the laptop when run together, so run them one after 
 1. `npm run lint` and `npx tsc --noEmit`
 2. `npm test`
 3. `E2E_CHANNEL=chrome npx playwright test --workers=4` (builds first; Git Bash syntax)
-4. Look at screenshots of anything visual that changed.
+4. Look at screenshots of anything visual that changed, on an iPad (1180x820) and on phones both ways up (393x720, 844x390). A new button or panel must pass `tests/e2e/phone.spec.ts`.
 
 A failure is explained before it is rerun. Run the whole suite once more after the last fix.
 
