@@ -1,4 +1,5 @@
 import type { LevelDef } from '../core/room';
+import type { TimeOfDay } from '../core/save';
 import type { Progress, ToolId } from '../game';
 import type { FingerMode } from '../input/router';
 import type { LayMode } from '../tools/layTool';
@@ -16,6 +17,10 @@ export interface HudActions {
   dye(hex: string | null): void;
   hint(): void;
   mute(muted: boolean): void;
+  music(on: boolean): void;
+  /** Next time of day. */
+  light(): void;
+  photo(): void;
   fingers(mode: FingerMode): void;
   undo(): void;
   redo(): void;
@@ -38,6 +43,10 @@ export interface ActionState {
 }
 
 const HAND_KEY = 'babi.hand';
+const SOUND_KEY = 'babi.sound';
+const MUSIC_KEY = 'babi.music';
+const TIME_LOOK: Record<TimeOfDay, [icon: string, label: string]> = { day: ['☀️', 'Ban ngày'], dusk: ['🌇', 'Hoàng hôn'], night: ['🌙', 'Buổi tối'] };
+export const soundPrefs = () => ({ muted: loadPref(SOUND_KEY) === 'off', music: loadPref(MUSIC_KEY) !== 'off' });
 const BAR_NAMES: Record<keyof Progress, string> = { trash: 'Dọn rác', repair: 'Sửa tường', clean: 'Lau dọn', paint: 'Sơn', floor: 'Lát sàn', furnish: 'Xếp đồ' };
 
 /** Toolbar, panels, progress and toasts. Plain DOM: large targets, no text inputs (avoids iPad Scribble). */
@@ -54,6 +63,7 @@ export class Hud {
   private dyePanel: { root: HTMLElement; paint: PaintPanel } | null = null;
   private readonly wishBox: HTMLDivElement;
   private readonly wishBtn: HTMLButtonElement;
+  private readonly timeBtn: HTMLButtonElement;
   private readonly cheer: HTMLDivElement;
   private cheerTimer = 0;
   private readonly prompts: HTMLDivElement;
@@ -92,6 +102,8 @@ export class Hud {
     const side = el('div', 'sidebar', '', root);
     this.button(side, '🏠', 'Phòng', () => act.home());
     this.wishBtn = this.button(side, '💌', 'Nguyện vọng', () => (this.wishBox.hidden = !this.wishBox.hidden));
+    this.timeBtn = this.button(side, ...TIME_LOOK.day, () => act.light());
+    this.button(side, '📷', 'Chụp ảnh', () => act.photo());
     this.undoBtn = this.button(side, '↩️', 'Hoàn tác', () => act.undo());
     this.redoBtn = this.button(side, '↪️', 'Làm lại', () => act.redo());
     const gear = this.button(side, '⚙️', 'Cài đặt', () => {
@@ -105,8 +117,25 @@ export class Hud {
       const off = mute.ariaPressed !== 'true';
       mute.ariaPressed = String(off);
       mute.firstElementChild!.textContent = off ? '🔇' : '🔊';
+      savePref(SOUND_KEY, off ? 'off' : 'on');
       act.mute(off);
     });
+    const music = this.button(menu, '🎵', 'Nhạc', () => {
+      const on = music.ariaPressed !== 'true';
+      show(on);
+      savePref(MUSIC_KEY, on ? 'on' : 'off');
+      act.music(on);
+    });
+    const show = (on: boolean) => {
+      music.ariaPressed = String(on);
+      music.classList.toggle('off', !on);
+    };
+    const prefs = soundPrefs();
+    show(prefs.music);
+    if (prefs.muted) {
+      mute.ariaPressed = 'true';
+      mute.firstElementChild!.textContent = '🔇';
+    }
     this.button(menu, '↔️', 'Đổi bên', () => {
       root.dataset.hand = root.dataset.hand === 'left' ? 'right' : 'left';
       savePref(HAND_KEY, root.dataset.hand);
@@ -140,6 +169,12 @@ export class Hud {
 
   progress(p: Progress): void {
     for (const [k, row] of this.bars) this.setBar(row, p[k as keyof Progress]);
+  }
+
+  time(t: TimeOfDay): void {
+    const [icon, label] = TIME_LOOK[t];
+    this.timeBtn.firstElementChild!.textContent = icon;
+    this.timeBtn.lastElementChild!.textContent = label;
   }
 
   /** The owner's list, and how much of it came true. */

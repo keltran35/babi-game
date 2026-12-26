@@ -19,7 +19,7 @@ export class LayTool {
   /** Fixed for the length of a stroke. */
   private held: LayMode = 'tile';
   /** A square clicked into place. */
-  onLaid: () => void = () => {};
+  onLaid: (s: Surface, x: number, y: number) => void = () => {};
   private floor: Surface | null = null;
   private at: [number, number] | null = null;
 
@@ -79,6 +79,6 @@ export class LayTool {
       else f.mask.hangRest(pattern, f.paint !== null);
       f.paintDone = true;
     }
-    this.onLaid();
+    this.onLaid(f, x, y);
   }
 }

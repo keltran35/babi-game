@@ -112,4 +112,17 @@ html, body {
 #hud .original { width: 100%; min-height: 48px; margin-top: 10px; border: 0; border-radius: 16px; background: #fff0d9; font-weight: 700; }
 .depot-item.locked img { filter: brightness(0) opacity(.28); }
 
+.btn.off { opacity: .45; }
+
+.photo { position: absolute; inset: 0; z-index: 5; pointer-events: auto; touch-action: none; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 16px; padding: 28px 28px max(28px, env(safe-area-inset-bottom)); background: #2b1f18d9; animation: flash .35s ease-out; }
+.photo-frame { display: grid; place-items: center; min-height: 0; }
+.photo-frame canvas { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 22px; box-shadow: 0 10px 40px #0006; }
+.photo-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.photo-row button { min-height: 52px; padding: 0 22px; border: 0; border-radius: 18px; background: var(--card); font-weight: 700 !important; }
+.photo-row button[aria-pressed='true'] { background: #f0c465; }
+#hud .photo-row .main { background: var(--accent); color: #fff; }
+.photo-row button:disabled { opacity: .5; }
+@keyframes flash { from { background: #fff; } }
+@media (prefers-reduced-motion: reduce) { .photo { animation: none; } }
+
 #fatal { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; font-weight: 600; }

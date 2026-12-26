@@ -27,6 +27,12 @@ const make = (): SaveData => {
 };
 
 describe('save', () => {
+  it('keeps the time of day', async () => {
+    const data = make();
+    data.meta.time = 'night';
+    expect((await unpackSave(await packSave(data))).meta.time).toBe('night');
+  });
+
   it('survives a round trip through a file', async () => {
     const data = make();
     const back = await unpackSave(await packSave(data));

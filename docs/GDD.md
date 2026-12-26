@@ -37,3 +37,10 @@ Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt
 - **Treo cao**: biển hiệu, lồng chim
 
 Đơn mở quán (`quan-<n>`) là chi nhánh nhỏ hơn của một trong sáu quán, vô tận như đơn sửa nhà. Biển hiệu, đồ đạc đều chung chung, không dùng nhãn hàng thật.
+
+## Không khí
+- **Giờ trong ngày:** một nút đổi Ban ngày → Hoàng hôn → Buổi tối, mỗi phòng nhớ giờ của mình. Đèn người chơi đặt vào phòng tự sáng khi trời tối.
+- **Phản hồi:** bọt khi lau, vụn vữa khi trét, giọt sơn đúng màu đang lăn, bụi khi đồ chạm sàn, lấp lánh khi xong một mặt, tim khi đạt nguyện vọng, giấy màu khi xong phòng.
+- **Âm thanh:** đồ gỗ, vải, kim loại, gốm, giấy, cây có tiếng đặt riêng. Nhạc và tiếng tắt riêng được.
+- **Nhạc nền:** mỗi phòng một giai điệu sinh bằng code; phòng Việt dùng ngũ cung với tiếng gảy. Chơi 24 nhịp, nghỉ 4 nhịp để khỏi mỏi tai.
+- **Ảnh:** chụp căn phòng, đặt cạnh ảnh lúc mới nhận, lưu thành JPG.

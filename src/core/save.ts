@@ -6,6 +6,9 @@ import type { Surface } from './room';
 export const SCHEMA_VERSION = 4;
 const N = MASK_SIZE * MASK_SIZE;
 
+export const TIMES = ['day', 'dusk', 'night'] as const;
+export type TimeOfDay = (typeof TIMES)[number];
+
 export interface SurfaceSave {
   /** Interleaved dirt, paint and damage, 3 bytes per texel. */
   mask: Uint8Array;
@@ -26,6 +29,8 @@ export interface MetaSave {
   /** 0..1 and a small picture, for the room menu. */
   progress: number;
   thumb: string | null;
+  /** Light the player left the room in; day when absent. */
+  time?: TimeOfDay;
   /** Begun before walls could be damaged: they never will be, stored or not. */
   sound?: boolean;
   /** Ids of the owner's wishes that came true; each is worth one heart. */

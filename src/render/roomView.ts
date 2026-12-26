@@ -17,6 +17,8 @@ export class RoomView {
   private readonly grain = makeGrain();
   private readonly floors = makeFloorArray();
   private readonly papers = makePaperArray();
+  /** What shows through the windows. */
+  private readonly sky = new THREE.MeshBasicMaterial();
   private readonly owned: (THREE.BufferGeometry | THREE.Material)[] = [];
 
   constructor(level: LevelDef, surfaces: readonly Surface[]) {
@@ -26,7 +28,6 @@ export class RoomView {
     const base = this.own(new THREE.MeshStandardMaterial({ color: level.slab, roughness: 0.8 }));
     const skirting = this.own(new THREE.MeshStandardMaterial({ color: level.skirting, roughness: 0.7 }));
     const pipe = this.own(new THREE.MeshStandardMaterial({ color: '#55595c', roughness: 0.45 }));
-    const sky = this.own(new THREE.MeshBasicMaterial({ color: '#bfe3ee' }));
 
     const slab = this.box(W + WALL * 2, 0.25, D + WALL * 2, base);
     slab.position.y = -0.127;
@@ -60,7 +61,7 @@ export class RoomView {
       g.add(view.mesh);
       if (s.kind === 'glass') {
         const w = level.windows[Number(s.id.slice('glass'.length))]!;
-        g.add(this.windowFrame(s, view.mesh, wood, sky, w.cols, w.rows, level.style === 'hanoi' ? 0.07 : 0.045));
+        g.add(this.windowFrame(s, view.mesh, wood, this.sky, w.cols, w.rows, level.style === 'hanoi' ? 0.07 : 0.045));
         if (level.awning) g.add(...this.awning(surfaces.find((q) => q.id === s.parent)!, w, level.awning));
         if (level.shutters) g.add(this.shutters(surfaces.find((q) => q.id === s.parent)!, w, skirting));
       }
@@ -160,6 +161,10 @@ export class RoomView {
     return f;
   }
 
+  setSky(color: THREE.Color): void {
+    this.sky.color.copy(color);
+  }
+
   updateVisibility(camera: THREE.Vector3): void {
     for (const { surface: s, group } of this.walls) {
       const side =
@@ -175,6 +180,7 @@ export class RoomView {
   dispose(): void {
     this.views.forEach((v) => v.dispose());
     this.owned.forEach((o) => o.dispose());
+    this.sky.dispose();
     this.grain.dispose();
     this.floors.dispose();
     this.papers.dispose();

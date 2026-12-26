@@ -1,0 +1,112 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { deliver, drag, fillRoom, ready, still, type W } from './helpers';
+
+let errors: string[];
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|willReadFrequently/i.test(m.text()) && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+test('evening falls, the lamps light up, and the room is found that way again', async ({ page }, info) => {
+  await deliver(page);
+  await fillRoom(page);
+  await page.getByRole('button', { name: 'Ban ngày' }).click();
+  await page.getByRole('button', { name: 'Hoàng hôn' }).click();
+  await expect(page.getByRole('button', { name: 'Buổi tối' })).toBeVisible();
+  const lamps = () => page.evaluate(() => {
+    const { itemsView, light } = (window as unknown as W).__game as unknown as { itemsView: { lamps: { group: { visible: boolean; children: { intensity?: number }[] } } }; light: { lamps: number } };
+    return { level: light.lamps, on: itemsView.lamps.group.visible, lit: itemsView.lamps.group.children.filter((l) => l.intensity! > 0).length };
+  });
+  await expect.poll(async () => (await lamps()).level).toBe(1);
+  await still(page); // evening does not keep the game drawing
+  expect(await lamps()).toMatchObject({ on: true });
+  expect((await lamps()).lit).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as unknown as W).__game.stage.renderer.info.render.calls)).toBeLessThanOrEqual(150);
+  await page.screenshot({ path: info.outputPath('night.png') });
+
+  await page.evaluate(() => (window as unknown as W).__save.flush());
+  await page.reload();
+  await ready(page);
+  await expect(page.getByRole('button', { name: 'Buổi tối' })).toBeVisible();
+  expect((await lamps()).level).toBe(1);
+  await page.getByRole('button', { name: 'Buổi tối' }).click();
+  await expect.poll(async () => (await lamps()).on).toBe(false);
+});
+
+test('a photo shows before and after, saves, and leaves the room as it was', async ({ page }, info) => {
+  await deliver(page);
+  await fillRoom(page);
+  await still(page);
+  const state = () => page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    const { memory } = g.stage.renderer.info;
+    const c = g.stage.renderer.domElement;
+    return { geometries: memory.geometries, children: g.stage.scene.children.length, size: [c.width, c.height], placed: g.items.placed.length, zoom: g.stage.camera.zoom, aspect: g.stage.camera.aspect };
+  });
+  const before = await state();
+  await page.getByRole('button', { name: 'Chụp ảnh' }).click();
+  await expect(page.getByRole('img', { name: 'Ảnh trước và sau' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('photo.png') });
+  // The two halves are different pictures, and neither is blank.
+  const sides = await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('.photo canvas')!;
+    const g = c.getContext('2d')!;
+    return [0, c.width / 2].map((x) => new Set(g.getImageData(x + 100, 200, c.width / 2 - 200, 500).data).size);
+  });
+  for (const colors of sides) expect(colors).toBeGreaterThan(40);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Lưu ảnh' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('babi-attic.jpg');
+  const bytes = await readFile(await file.path());
+  expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+
+  await page.getByRole('button', { name: 'Chỉ căn phòng' }).click();
+  await expect(page.getByRole('img', { name: 'Ảnh căn phòng' })).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng' }).click();
+  await still(page);
+  expect(await state()).toEqual(before);
+});
+
+test('music and sound switch off separately and stay off', async ({ page }) => {
+  await drag(page, [[1, 1, 0], [2, 1, 0]]); // sound starts with the first touch
+  const audio = () => page.evaluate(() => {
+    const { sfx } = (window as unknown as W).__game;
+    return { muted: sfx.muted, music: sfx.musicOn };
+  });
+  expect(await audio()).toEqual({ muted: false, music: true });
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.getByRole('button', { name: 'Nhạc' }).click();
+  expect(await audio()).toEqual({ muted: false, music: false });
+  await page.getByRole('button', { name: 'Âm thanh' }).click();
+  expect(await audio()).toEqual({ muted: true, music: false });
+  await page.reload();
+  await ready(page);
+  expect(await audio()).toEqual({ muted: true, music: false });
+});
+
+test('cleaning throws up suds that settle', async ({ page }) => {
+  await page.evaluate(() => (window as unknown as W).__game.surfaces.forEach((s) => (s.repairDone = true))); // cracked walls refuse the sponge
+  await page.getByRole('button', { name: 'Lau', exact: true }).click();
+  const seen = await page.evaluate(async () => {
+    const g = (window as unknown as W).__game as unknown as { specks: { points: { visible: boolean } } };
+    const w = window as unknown as { __seen: boolean };
+    const watch = () => { if (g.specks.points.visible) w.__seen = true; else requestAnimationFrame(watch); };
+    watch();
+    return !!w.__seen;
+  });
+  expect(seen).toBe(false);
+  // Hold the pen down across several frames: specks fly while the brush moves.
+  await page.mouse.move(760, 200);
+  await page.mouse.down();
+  await page.mouse.move(900, 260, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)).toBe(true);
+  await still(page);
+});
