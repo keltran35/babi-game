@@ -72,6 +72,20 @@ describe('wishes', () => {
     expect(wish.met(c)).toBe(true);
   });
 
+  it('two colours on one wall count as two', () => {
+    const c = setup();
+    const w = wall(c, 'west');
+    w.mask.stamp(Channel.Paint, { x: 0, y: 1, rx: w.width / 2, ry: 9, angle: 0, strength: 1, softness: 0 });
+    w.mask.bakePaint([208, 64, 48]);
+    w.paint = [48, 96, 192];
+    w.mask.closeGaps();
+    expect(all.get('twotone')!.met(c)).toBe(false); // not finished yet
+    w.paintDone = true;
+    expect(all.get('twotone')!.met(c)).toBe(false); // the gap took the first colour: one colour
+    w.mask.stamp(Channel.Paint, { x: w.width, y: 1, rx: w.width / 2, ry: 9, angle: 0, strength: 1, softness: 0 });
+    expect(all.get('twotone')!.met(c)).toBe(true);
+  });
+
   it('a room keeps its list', () => {
     const ids = () => makeWishes(level, defs, 8, STYLE_NAMES).map((w) => w.id);
     expect(ids()).toEqual(ids());

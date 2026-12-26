@@ -135,8 +135,13 @@ test('a new colour started mid auto-finish does not fill itself in', async ({ pa
   await penStroke(page, 'north', [[1, 0.5], [2, 0.5]]);
   await page.waitForTimeout(800);
   const s = await state(page, 'north');
-  expect(s.paintDone).toBe(false);
-  expect(s.paint).toBeLessThan(0.2);
+  expect(s.paintDone).toBe(true); // two colours on one wall are as good as one
+  const shares = await page.evaluate(() => {
+    const w = (window as unknown as W).__game.surfaces.find((x) => x.id === 'north')!;
+    return w.mask.colours(w.paint).map(([, share]) => share).filter((x) => x > 0.01).sort();
+  });
+  expect(shares).toHaveLength(2);
+  expect(shares[0]).toBeLessThan(0.2); // the new colour stayed where it was put
 });
 
 test('stays inside the frame budget with litter', async ({ page }) => {

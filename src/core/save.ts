@@ -1,7 +1,7 @@
 import type { ItemsSnapshot } from './items';
 import type { Rgb } from './surfaceMask';
 import { Channel, MASK_BYTES, MASK_SIZE, NO_PAPER } from './surfaceMask';
-import type { Surface } from './room';
+import { FINISH_AT, type Surface } from './room';
 
 export const SCHEMA_VERSION = 4;
 const N = MASK_SIZE * MASK_SIZE;
@@ -131,6 +131,13 @@ export function restoreSurface(s: Surface, from: SurfaceSave): void {
   s.cleanDone = from.cleanDone;
   s.paintDone = from.paintDone;
   s.mask.restore(from.mask, from.base);
+  if (s.kind === 'wall') {
+    s.mask.recognisePaint();
+    if (!s.paintDone && s.repairDone && s.cleanDone && s.mask.paintProgress() >= FINISH_AT) {
+      s.paintDone = true;
+      s.mask.closeGaps();
+    }
+  }
   // Captured mid auto-finish: complete it.
   if (s.repairDone) s.mask.settle(Channel.Damage, 255);
   if (s.cleanDone) s.mask.settle(Channel.Dirt, 255);

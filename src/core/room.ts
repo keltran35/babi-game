@@ -62,6 +62,9 @@ export interface LevelDef {
 }
 
 /** A flat rectangle in the world: `origin` is its u=0,v=0 corner and u × v = normal. */
+/** Share of a surface after which the game finishes the rest by itself. */
+export const FINISH_AT = 0.95;
+
 export interface Surface {
   id: string;
   kind: SurfaceKind;

@@ -5,7 +5,7 @@ import { mulberry32, tileNoise } from './random';
  * picture (uploaded as a texture), the progress numbers and, later, the save file.
  *
  * `data` is RGBA8: R = dirt, G = fresh paint coverage, B = wetness, A = damage still to repair.
- * `base` is RGBA8 sRGB: the colour under the fresh paint; A = wallpaper pattern, or NO_PAPER.
+ * `base` is RGBA8 sRGB: the colour under the fresh paint; A = wallpaper pattern, PAINTED or NO_PAPER.
  */
 export const MASK_SIZE = 256;
 const N = MASK_SIZE * MASK_SIZE;
@@ -15,7 +15,10 @@ export const MASK_BYTES = 3;
 export const Channel = { Dirt: 0, Paint: 1, Damage: 3 } as const;
 /** Old wallpaper to scrape off, or cracks to fill. */
 export type Damage = 'paper' | 'cracks';
+/** Still the wall as it was found. */
 export const NO_PAPER = 255;
+/** Painted in an earlier colour, which `base` now holds. */
+export const PAINTED = 254;
 export type Channel = (typeof Channel)[keyof typeof Channel];
 
 const DAMAGE_DONE = 56;
@@ -51,6 +54,7 @@ export class SurfaceMask {
   private clean = 0;
   private painted = 0;
   private laid = 0;
+  private shares: { key: string; list: [Rgb, number][] } = { key: '', list: [] };
   private papered = 0;
   private broken = 0;
   private initiallyBroken = 0;
@@ -58,7 +62,7 @@ export class SurfaceMask {
   constructor(
     readonly width: number,
     readonly height: number,
-    baseColor: Rgb,
+    private readonly baseColor: Rgb,
   ) {
     for (let i = 0; i < N; i++) {
       this.base[i * 4] = baseColor[0];
@@ -194,7 +198,7 @@ export class SurfaceMask {
     let left = 0;
     for (let k = 0; k < N; k++) {
       if (this.excluded[k]) continue;
-      // Paint that finishes itself must not creep over wallpaper.
+      // Paint that finishes itself must not creep over wallpaper or the other colours.
       if (channel === Channel.Paint && this.base[k * 4 + 3] !== NO_PAPER && this.data[k * 4 + 1]! < 128) continue;
       this.apply(k, channel, step);
       const v = this.data[k * 4 + channel]!;
@@ -202,6 +206,59 @@ export class SurfaceMask {
     }
     this.dataVersion++;
     return left === 0;
+  }
+
+  /**
+   * Fills what the brush missed with whatever colour or paper is nearest, so that finishing a wall
+   * never puts the last colour into the middle of another. Gaps in the fresh paint are left to settle().
+   */
+  closeGaps(): void {
+    const from = new Int32Array(N).fill(-1);
+    const queue = new Int32Array(N);
+    let end = 0;
+    for (let k = 0; k < N; k++) if (!this.excluded[k] && this.covered(k)) from[(queue[end++] = k)] = k;
+    if (!end) return;
+    for (let q = 0; q < end; q++) {
+      const k = queue[q]!;
+      const i = k % MASK_SIZE;
+      for (const n of [i > 0 ? k - 1 : -1, i < MASK_SIZE - 1 ? k + 1 : -1, k - MASK_SIZE, k + MASK_SIZE < N ? k + MASK_SIZE : -1]) {
+        if (n < 0 || from[n] !== -1) continue;
+        const source = from[k]!;
+        from[n] = source;
+        queue[end++] = n;
+        if (this.excluded[n] || this.data[source * 4 + 1]! >= PAINT_DONE) continue;
+        this.base.copyWithin(n * 4, source * 4, source * 4 + 4);
+        this.data[n * 4 + 1] = 0;
+        this.data[n * 4 + 2] = 255;
+      }
+    }
+    this.recount();
+    this.touched();
+  }
+
+  /** Colours on the wall and the share of it each one covers. `fresh` is the colour of the paint on top. */
+  colours(fresh: Rgb | null): readonly [Rgb, number][] {
+    const key = `${this.dataVersion}/${this.baseVersion}/${fresh}`;
+    if (this.shares.key === key) return this.shares.list;
+    const count = new Map<number, number>();
+    const top = fresh && fresh[0] * 65536 + fresh[1] * 256 + fresh[2];
+    for (let k = 0; k < N; k++) {
+      if (this.excluded[k]) continue;
+      const o = k * 4;
+      const c = this.data[o + 1]! >= PAINT_DONE ? top : this.base[o + 3] === PAINTED ? this.base[o]! * 65536 + this.base[o + 1]! * 256 + this.base[o + 2]! : null;
+      if (c !== null) count.set(c, (count.get(c) ?? 0) + 1);
+    }
+    this.shares = { key, list: [...count].map(([c, n]) => [[c >> 16, (c >> 8) & 255, c & 255], n / this.playable]) };
+    return this.shares.list;
+  }
+
+  /** Saves from before mixed colours counted: anything that no longer has the old wall's colour was painted. */
+  recognisePaint(): void {
+    for (let k = 0; k < N; k++) {
+      const o = k * 4;
+      if (this.base[o + 3] === NO_PAPER && this.baseColor.reduce((d, c, i) => d + Math.abs(c - this.base[o + i]!), 0) > 12) this.base[o + 3] = PAINTED;
+    }
+    this.recount();
   }
 
   /** Lets wet paint and wiped floors dry. */
@@ -273,6 +330,7 @@ export class SurfaceMask {
 
   /** Closes the last gaps: paper where the wall is papered, paint (if there is any) where it is painted. */
   hangRest(pattern: number, paint: boolean): void {
+    this.closeGaps();
     const paper = new Int32Array(MASK_SIZE);
     for (let k = 0; k < N; k++) if (!this.excluded[k] && this.covered(k)) paper[k % MASK_SIZE]! += this.showsPaper(k) ? 1 : -1;
     for (let k = 0; k < N; k++) {
@@ -316,20 +374,22 @@ export class SurfaceMask {
   }
 
   private showsPaper(k: number): boolean {
-    return this.base[k * 4 + 3] !== NO_PAPER && this.data[k * 4 + 1]! < PAINT_DONE;
+    return this.base[k * 4 + 3]! < PAINTED && this.data[k * 4 + 1]! < PAINT_DONE;
   }
 
-  /** Merges fresh paint of `color` into the base so a new colour can go on top. */
+  /** Merges fresh paint of `color` into the base so a new colour can go on top. It still counts as painted. */
   bakePaint(color: Rgb): void {
     for (let k = 0; k < N; k++) {
       const p = this.data[k * 4 + 1]! / 255;
       if (p > 0) {
-        const t = Math.min(1, Math.max(0, (p - 0.3) / 0.35)); // same edge as the shader
+        let t = Math.min(1, Math.max(0, (p - 0.3) / 0.35)); // same edge as the shader
+        // Over bare wall or paper it is this colour or nothing: a tint of the old wall would spread when gaps are closed.
+        if (this.base[k * 4 + 3] !== PAINTED) t = t > 0.5 ? 1 : 0;
         for (let c = 0; c < 3; c++) {
           const o = k * 4 + c;
           this.base[o] = Math.round(this.base[o]! * (1 - t) + color[c]! * t);
         }
-        if (t > 0.5) this.base[k * 4 + 3] = NO_PAPER;
+        if (t > 0.5) this.base[k * 4 + 3] = PAINTED;
         this.data[k * 4 + 1] = 0;
       }
     }
@@ -381,7 +441,7 @@ export class SurfaceMask {
     this.data[o] = after;
     if (before < PAINT_DONE && after >= PAINT_DONE) {
       if (this.base[k * 4 + 3] === NO_PAPER) this.painted++;
-      else this.papered--;
+      else if (this.base[k * 4 + 3]! < PAINTED) this.papered--;
     }
     return after - before;
   }

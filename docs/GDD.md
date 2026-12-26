@@ -44,3 +44,6 @@ Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt
 - **Âm thanh:** đồ gỗ, vải, kim loại, gốm, giấy, cây có tiếng đặt riêng. Nhạc và tiếng tắt riêng được.
 - **Nhạc nền:** 4 bản piano chậm, êm, soạn riêng cho game, chơi bằng mẫu piano thật; mỗi phòng mở đầu bằng một bản khác nhau, phòng Việt mở đầu bằng "Bến sông" (ngũ cung). Buổi tối chơi chậm hơn. Giữa hai bản có quãng nghỉ.
 - **Ảnh:** chụp căn phòng, đặt cạnh ảnh lúc mới nhận, lưu thành JPG.
+
+## Phối màu trên tường
+Một bức tường có thể sơn bao nhiêu màu tuỳ thích, hoặc phối sơn với giấy dán. Tường xong khi 95% đã có màu nào đó; chỗ sót tự lấy màu của phần sơn gần nhất. Đổi ý sơn lại một tường đã xong không làm mất tiến độ.

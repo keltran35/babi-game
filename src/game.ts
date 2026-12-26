@@ -1,5 +1,5 @@
 import { Channel } from './core/surfaceMask';
-import { buildSurfaces, type LevelDef, type Surface } from './core/room';
+import { FINISH_AT, buildSurfaces, type LevelDef, type Surface } from './core/room';
 import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
 import { makeWishes, type Wish } from './core/wishes';
 import { lenders, wishCount } from './content/levels';
@@ -22,7 +22,6 @@ import { Particles, onSurface, type Burst } from './render/particles';
 import type { Shots } from './ui/photoBox';
 import * as THREE from 'three';
 
-const FINISH_AT = 0.95;
 const DRY_EVERY = 1 / 20;
 const HINT_SECONDS = 2.4;
 const DUSK_SECONDS = 0.9;
@@ -570,6 +569,7 @@ export class Game {
       this.on.surfaceDone('clean', s);
     } else if (s.paint && !s.paintDone && s.mask.paintProgress() >= FINISH_AT) {
       s.paintDone = true;
+      s.mask.closeGaps();
       this.celebrate(s, Channel.Paint);
       this.on.surfaceDone('paint', s);
     }

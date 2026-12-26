@@ -87,3 +87,10 @@
 | Ảnh phòng ngoài menu bị cắt trên dưới khi chụp từ máy dọc | Sửa |
 | Zoom sát sàn có thể đưa máy quay xuống dưới sàn | Sửa, có unit test |
 | iPad chia đôi màn hình bị chuyển sang bố cục điện thoại | Sửa, có e2e |
+
+## Tường nhiều màu
+| Vấn đề | Xử lý |
+|---|---|
+| Đổi màu sơn giữa chừng thì phần đã sơn không được tính, tiến độ kẹt | Sửa: mọi màu đều tính; save cũ được nhận lại khi mở, có unit test |
+| Tự hoàn tất phủ màu cuối lên màu khác | Sửa: chỗ sót lấy màu gần nhất, có unit test |
+| Chỗ vá bị nhạt vì lấy màu ở mép nét sơn | Sửa, có unit test |

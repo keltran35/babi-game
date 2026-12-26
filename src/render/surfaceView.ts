@@ -94,7 +94,7 @@ float todo = mix(smoothstep(0.1, 0.3, m.r), 1.0 - tileInfo.g, uHintPaint);
 #else
 float todo = uHintPaint < 0.5 ? smoothstep(0.1, 0.3, m.r) : 1.0 - smoothstep(0.5, 0.7, m.g);
 #ifdef PAPER
-if (uHintPaint > 0.5 && papered) todo = 0.0;
+if (uHintPaint > 0.5 && sheet < 255) todo = 0.0; // papered, or painted in another colour
 #endif
 #endif
 if (uHintPaint > 1.5) todo = smoothstep(0.1, 0.3, m.a);
