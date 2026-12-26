@@ -42,6 +42,8 @@ export class ItemsView {
   private readonly ringMesh: THREE.Mesh;
   private readonly knob: THREE.Mesh;
   private held: string | null = null;
+  /** State was synced since the last frame, so a redraw is due even if nothing animates. */
+  private stale = false;
   private readonly m = new THREE.Matrix4();
   private readonly ray = new THREE.Raycaster();
   private readonly v = new THREE.Vector3();
@@ -72,6 +74,7 @@ export class ItemsView {
   /** Matches meshes to state. `held` is being dragged; `selected` shows the turning ring. */
   sync(held: string | null, ok: boolean, selected: string | null): void {
     this.held = held;
+    this.stale = true;
     const s = this.state;
 
     const left = new Set(s.trash.map((t) => t.id));
@@ -127,7 +130,8 @@ export class ItemsView {
   /** Wiggles whatever the player should touch next. */
   nudge(): void {
     for (const v of this.boxes.values()) v.bounce = 0;
-    for (const mesh of this.trash.values()) this.flights.push({ mesh, from: mesh.position.clone(), t: -1 });
+    for (const mesh of this.trash.values())
+      if (!this.flights.some((f) => f.mesh === mesh)) this.flights.push({ mesh, from: mesh.position.clone(), t: -1 });
   }
 
   /** Sends collected litter arcing into the bag. */
@@ -157,7 +161,8 @@ export class ItemsView {
 
   /** Advances animation. Returns true while anything moves. */
   update(dt: number): boolean {
-    let moving = false;
+    let moving = this.stale;
+    this.stale = false;
     const k = 1 - Math.exp(-dt * 22);
     for (const [uid, v] of this.items) {
       if (this.ease(v, k, uid === this.held ? 0.05 : 0)) moving = true;

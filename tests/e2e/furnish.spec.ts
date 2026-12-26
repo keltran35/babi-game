@@ -37,6 +37,15 @@ const drag = (page: Page, points: P3[]) =>
     fire('pointerup', px.at(-1)!);
   }, points);
 
+/** Waits until animations finish: the game stops drawing when nothing moves. */
+const still = (page: Page) =>
+  page.waitForFunction(async () => {
+    const info = (window as unknown as W).__game.stage.renderer.info.render;
+    const a = info.frame;
+    await new Promise((r) => setTimeout(r, 200));
+    return info.frame === a;
+  }, null, { timeout: 8000 });
+
 const placed = (page: Page) => page.evaluate(() => (window as unknown as W).__game.items.placed.map((p) => ({ ...p })));
 const box = (page: Page, id: string) =>
   page.evaluate((id) => {
@@ -50,18 +59,18 @@ async function deliver(page: Page) {
     for (const s of (window as unknown as W).__game.surfaces) {
       s.mask.settle(0, 255);
       s.cleanDone = true;
+      (window as unknown as { __save: { mark(id: string): void } }).__save.mark(s.id);
       if (s.kind !== 'wall') continue;
       s.paint = [134, 181, 191];
       s.mask.settle(1, 255);
       s.paintDone = true;
-      (window as unknown as { __save: { mark(id: string): void } }).__save.mark(s.id);
     }
   });
   const path: P3[] = [];
   for (let y = 0.1, i = 0; y < 4; y += 0.3, i++) path.push([i % 2 ? 4.9 : 0.1, y, 0], [i % 2 ? 0.1 : 4.9, y, 0]);
   await drag(page, path);
   await page.waitForFunction(() => (window as unknown as W).__game.items.delivered, null, { timeout: 5000 });
-  await page.waitForTimeout(900); // boxes land
+  await still(page); // boxes land
 }
 
 test('unpack, arrange, turn, undo, and find it all again after a reload', async ({ page }, info) => {
@@ -85,6 +94,7 @@ test('unpack, arrange, turn, undo, and find it all again after a reload', async 
   await drag(page, [await box(page, 'b'), [0.8, 2.9, 0]]);
   expect(await page.evaluate(() => { const g = (window as unknown as W).__game; return g.items.placed.every((p) => g.items.fits(p)); })).toBe(true);
 
+  await still(page);
   // Moving the desk carries the fan along; undo brings both back.
   const desk = now.find((p) => p.item === 'desk')!;
   await drag(page, [[desk.x, desk.y - 0.2, 0.75], [3.9, 2.2, 0.75]]);
@@ -97,6 +107,7 @@ test('unpack, arrange, turn, undo, and find it all again after a reload', async 
 
   // Turn it with the button and by dragging the ring.
   const d = (await placed(page)).find((p) => p.item === 'desk')!;
+  await still(page);
   await drag(page, [[d.x + 0.3, d.y, 0.75]]);
   await page.getByRole('button', { name: 'Xoay đồ' }).click();
   expect((await placed(page)).find((p) => p.item === 'desk')!.rot).toBeCloseTo(Math.PI / 4);
@@ -174,4 +185,74 @@ test('a finished room fits the frame budget and can be exported, reset and impor
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Thay', exact: true }).click()]);
   await ready(page);
   expect(await placed(page)).toEqual(expect.arrayContaining(before));
+});
+
+test('selecting redraws at once, and a selected item still moves when its body is dragged', async ({ page }) => {
+  await deliver(page);
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    g.items.put({ uid: 'b:0', item: 'shelf', on: 'floor', x: 2.5, y: 2.6, rot: 0 });
+    g.hand.select(null);
+  });
+  await still(page);
+  const frame = () => page.evaluate(() => (window as unknown as W).__game.stage.renderer.info.render.frame);
+  const idle = await frame();
+  await drag(page, [[2.5, 2.44, 0.5]]); // tap
+  await page.waitForTimeout(200);
+  expect(await frame()).toBeGreaterThan(idle);
+
+  // Every height on its front, including where the ring passes behind it.
+  for (const h of [0.2, 0.6, 1, 1.4]) {
+    await drag(page, [[2.5, 2.44, h], [2.8, 2.44, h], [2.5, 2.44, h]]);
+    expect((await placed(page)).find((p) => p.item === 'shelf')!.rot).toBe(0);
+  }
+});
+
+test('turning against a wall follows the pen steadily', async ({ page }) => {
+  await deliver(page);
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    g.items.put({ uid: 'a:2', item: 'desk', on: 'floor', x: 2.5, y: 3.7, rot: 0 });
+    g.hand.select('a:2');
+  });
+  const r = Math.hypot(1.2, 0.6) / 2 + 0.18;
+  const at = (deg: number): P3 => [2.5 + r * Math.sin((deg * Math.PI) / 180), 3.7 - r * Math.cos((deg * Math.PI) / 180), 0];
+  await drag(page, [at(0), at(20), at(45)]);
+  expect((await placed(page)).find((p) => p.item === 'desk')!.rot).toBeCloseTo(Math.PI / 4, 5);
+});
+
+test('hinting twice leaves litter on the floor', async ({ page }) => {
+  await page.getByRole('button', { name: 'Gợi ý' }).click();
+  await page.waitForTimeout(100);
+  await page.getByRole('button', { name: 'Gợi ý' }).click();
+  await page.waitForTimeout(1500);
+  const high = await page.evaluate(() => {
+    const view = (window as unknown as { __game: { itemsView: { trash: Map<number, { position: { y: number } }> } } }).__game.itemsView;
+    return Math.max(...[...view.trash.values()].map((m) => m.position.y));
+  });
+  expect(high).toBe(0);
+});
+
+test('saving survives a dropped connection, a failed import, and a save made just before delivery', async ({ page }) => {
+  await deliver(page);
+  const result = await page.evaluate(async () => {
+    const g = (window as unknown as W).__game;
+    const slot = (window as unknown as { __save: { db: IDBDatabase; put: unknown; mark(): void; flush(): Promise<void>; replace(d: unknown): Promise<void> } }).__save;
+    // A failed import must not switch autosave off.
+    const put = slot.put;
+    slot.put = () => Promise.reject(new DOMException('full', 'QuotaExceededError'));
+    const failed = await slot.replace(g.captureAll()).then(() => false, () => true);
+    slot.put = put;
+    slot.db.close(); // what Safari does in the background
+    g.items.put({ uid: 'a:3', item: 'chair', on: 'floor', x: 2.5, y: 2.5, rot: 0 });
+    g.items.delivered = false;
+    slot.mark();
+    await slot.flush();
+    return failed;
+  });
+  expect(result).toBe(true);
+  await page.reload();
+  await ready(page);
+  expect((await placed(page)).map((p) => p.item)).toEqual(['chair']);
+  expect(await page.evaluate(() => (window as unknown as W).__game.items.openBoxes().length)).toBe(3);
 });

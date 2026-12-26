@@ -18,23 +18,36 @@ export class SaveSlot {
   private source: SaveSource | null = null;
   onError: (e: unknown) => void = () => {};
 
-  private constructor(private readonly db: IDBPDatabase, private readonly levelId: string) {}
+  private db: IDBPDatabase | null = null;
+
+  private constructor(private readonly levelId: string) {}
 
   static async open(levelId: string): Promise<SaveSlot> {
-    const db = await openDB(DB, 1, {
+    const slot = new SaveSlot(levelId);
+    await slot.connect();
+    return slot;
+  }
+
+  /** Safari may drop the connection while the app is in the background, so it is reopened on demand. */
+  private async connect(): Promise<IDBPDatabase> {
+    this.db ??= await openDB(DB, 1, {
       upgrade(d) {
         d.createObjectStore('meta');
         d.createObjectStore('surfaces');
       },
       // Another tab wants a newer database version: step aside.
-      blocking: (_c, _b, e) => (e.target as IDBDatabase).close(),
+      blocking: (_c, _b, e) => {
+        (e.target as IDBDatabase).close();
+        this.db = null;
+      },
+      terminated: () => (this.db = null),
     });
-    return new SaveSlot(db, levelId);
+    return this.db;
   }
 
   /** Returns null when there is no save. Throws SaveError when there is one that cannot be used. */
   async load(): Promise<SaveData | null> {
-    const tx = this.db.transaction(['meta', 'surfaces']);
+    const tx = (await this.connect()).transaction(['meta', 'surfaces']);
     const meta = await tx.objectStore('meta').get(this.levelId);
     if (!meta) return null;
     const range = this.range();
@@ -81,25 +94,51 @@ export class SaveSlot {
 
   /** Replaces the save with an imported one. The game should be reloaded afterwards. */
   async replace(data: SaveData): Promise<void> {
-    this.detach();
-    await this.queue;
-    await this.write(data.meta, Object.entries(data.surfaces), true);
+    await this.exclusively(() => this.write(data.meta, Object.entries(data.surfaces), true));
   }
 
   async erase(): Promise<void> {
-    this.detach();
-    await this.queue;
-    const tx = this.db.transaction(['meta', 'surfaces'], 'readwrite');
-    await Promise.all([tx.objectStore('meta').delete(this.levelId), tx.objectStore('surfaces').delete(this.range()), tx.done]);
+    await this.exclusively(() =>
+      this.retrying(async (db) => {
+        const tx = db.transaction(['meta', 'surfaces'], 'readwrite');
+        await Promise.all([tx.objectStore('meta').delete(this.levelId), tx.objectStore('surfaces').delete(this.range()), tx.done]);
+      }),
+    );
   }
 
-  private detach(): void {
+  /** Stops autosave so it cannot undo `work`; resumes if `work` fails and the game goes on. */
+  private async exclusively(work: () => Promise<void>): Promise<void> {
+    const source = this.source;
     clearTimeout(this.timer);
     this.source = null;
+    try {
+      await this.queue;
+      await work();
+    } catch (e) {
+      this.source = source;
+      if (this.pending) this.mark();
+      throw e;
+    }
   }
 
-  private async write(meta: MetaSave, surfaces: (readonly [string, SurfaceSave])[], clear: boolean): Promise<void> {
-    const tx = this.db.transaction(['meta', 'surfaces'], 'readwrite');
+  /** Runs `work`, once more on a fresh connection if the first one turns out to be dead. */
+  private async retrying(work: (db: IDBPDatabase) => Promise<void>): Promise<void> {
+    try {
+      await work(await this.connect());
+    } catch (e) {
+      if ((e as DOMException).name === 'QuotaExceededError') throw e;
+      this.db?.close();
+      this.db = null;
+      await work(await this.connect());
+    }
+  }
+
+  private write(meta: MetaSave, surfaces: (readonly [string, SurfaceSave])[], clear: boolean): Promise<void> {
+    return this.retrying((db) => this.put(db, meta, surfaces, clear));
+  }
+
+  private async put(db: IDBPDatabase, meta: MetaSave, surfaces: (readonly [string, SurfaceSave])[], clear: boolean): Promise<void> {
+    const tx = db.transaction(['meta', 'surfaces'], 'readwrite');
     const store = tx.objectStore('surfaces');
     const ops: Promise<unknown>[] = [];
     if (clear) ops.push(store.delete(this.range()));

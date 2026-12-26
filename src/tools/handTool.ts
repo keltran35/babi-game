@@ -48,12 +48,13 @@ export class HandTool {
 
   start(p: PointerSample): void {
     this.before = this.items.snapshot();
-    const turn = this.grabRing(p);
-    if (turn) {
-      this.mode = turn;
+    // Whatever is under the pen wins over the ring around it; only the knob beats everything.
+    const ring = this.grabRing(p);
+    const hit = ring?.knob ? null : this.view.pick(this.aimer.cast(p.x, p.y));
+    if (ring && !hit) {
+      this.mode = ring.turn;
       return;
     }
-    const hit = this.view.pick(this.aimer.cast(p.x, p.y));
     if (hit) {
       this.mode = { kind: 'press', x: p.x, y: p.y, uid: hit.type === 'item' ? hit.uid : null, box: hit.type === 'box' ? hit.id : null };
       return;
@@ -172,7 +173,7 @@ export class HandTool {
     this.view.sync(m.uid, m.ok, m.uid);
   }
 
-  private grabRing(p: PointerSample): Extract<Mode, { kind: 'turn' }> | null {
+  private grabRing(p: PointerSample): { turn: Extract<Mode, { kind: 'turn' }>; knob: boolean } | null {
     const item = this.selected ? this.items.find(this.selected) : undefined;
     if (!item) return null;
     const def = this.items.def(item);
@@ -180,20 +181,22 @@ export class HandTool {
     const c = this.items.stand(item);
     const at = this.floorAt(p, c.height);
     if (!at) return null;
-    const r = Math.hypot(at[0] - c.x, at[1] - c.y);
-    if (Math.abs(r - ItemsView.ringRadius(def.w, def.d)) > RING_REACH) return null;
-    return { kind: 'turn', uid: item.uid, grab: Math.atan2(at[1] - c.y, at[0] - c.x), rot: item.rot };
+    const radius = ItemsView.ringRadius(def.w, def.d);
+    if (Math.abs(Math.hypot(at[0] - c.x, at[1] - c.y) - radius) > RING_REACH) return null;
+    // The knob sits at the item's front, which is -y in floor coordinates.
+    const knob = Math.hypot(at[0] - c.x - Math.sin(c.rot) * radius, at[1] - c.y + Math.cos(c.rot) * radius) <= RING_REACH;
+    return { turn: { kind: 'turn', uid: item.uid, grab: Math.atan2(at[1] - c.y, at[0] - c.x), rot: item.rot }, knob };
   }
 
   private turn(m: Extract<Mode, { kind: 'turn' }>, p: PointerSample): void {
     const item = this.items.find(m.uid)!;
-    const c = this.items.stand(item);
+    // Always measure from where the item stood when grabbed: near a wall it slides as it turns.
+    const home = this.before!.placed.find((q) => q.uid === m.uid)!;
+    const c = this.items.stand(home);
     const at = this.floorAt(p, c.height);
     if (!at) return;
     const rot = snapTurn(m.rot + Math.atan2(at[1] - c.y, at[0] - c.x) - m.grab);
     if (rot === item.rot) return;
-    // Turn about where the item stood when grabbed, so sliding off a wall does not accumulate.
-    const home = this.before!.placed.find((q) => q.uid === m.uid)!;
     const next = this.items.settle({ ...home, rot });
     this.items.put(next);
     this.view.sync(m.uid, this.items.fits(next), m.uid);

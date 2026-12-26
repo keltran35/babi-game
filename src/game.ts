@@ -207,6 +207,8 @@ export class Game {
     }
     this.items.delivered = saved.meta.delivered;
     this.items.restore(saved.meta.items);
+    // Saved between finishing the last wall and the delivery.
+    if (this.currentStep() === 'furnish') this.items.delivered = true;
   }
 
   private endGesture(): void {

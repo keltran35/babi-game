@@ -27,14 +27,14 @@ const STEP_TEXT: Record<Step, string> = {
   done: 'Căn gác đã xong. Đẹp quá!',
 };
 
-async function openSave(): Promise<{ slot: SaveSlot | null; saved: SaveData | null; problem: SaveError['reason'] | 'unavailable' | null }> {
+async function openSave(): Promise<{ slot: SaveSlot | null; saved: SaveData | null; problem: SaveError['reason'] | 'unavailable' | 'unreadable' | null }> {
   let slot: SaveSlot | null = null;
   try {
     slot = await SaveSlot.open(level.id);
     return { slot, saved: await slot.load(), problem: null };
   } catch (e) {
     console.warn('save', e);
-    return { slot, saved: null, problem: !slot ? 'unavailable' : e instanceof SaveError ? e.reason : 'damaged' };
+    return { slot, saved: null, problem: !slot ? 'unavailable' : e instanceof SaveError ? e.reason : 'unreadable' };
   }
 }
 
@@ -44,8 +44,13 @@ async function boot(): Promise<void> {
   const { slot, saved, problem } = await openSave();
 
   const restart = async () => {
-    await slot?.erase();
-    location.reload();
+    try {
+      await slot?.erase();
+      location.reload();
+    } catch (e) {
+      console.warn('save', e);
+      hud.toast('Chưa xóa được bản lưu, thử lại nhé');
+    }
   };
   const hud = new Hud(root, {
     tool: (t) => game.setTool(t),
@@ -98,7 +103,8 @@ async function boot(): Promise<void> {
   if (slot && !problem) {
     slot.onError = (e) => {
       console.warn('save', e);
-      if (!saveTrouble) hud.toast('Máy sắp hết chỗ, chưa lưu được');
+      const full = (e as DOMException).name === 'QuotaExceededError';
+      if (!saveTrouble) hud.toast(full ? 'Máy hết chỗ, chưa lưu được' : 'Chưa lưu được tiến trình');
       saveTrouble = true;
     };
     slot.attach({ meta: () => game.captureMeta(), surface: (id) => game.captureSurface(id) });
@@ -107,6 +113,7 @@ async function boot(): Promise<void> {
   // A save we cannot read is never overwritten on its own; the player decides.
   if (problem === 'unavailable') hud.toast('Trình duyệt đang chặn lưu dữ liệu, tiến trình sẽ không được giữ');
   else if (problem === 'newer') hud.toast('Bản lưu này từ bản game mới hơn. Hãy đóng rồi mở lại game để cập nhật');
+  else if (problem === 'unreadable') hud.prompt('Chưa đọc được bản lưu.', 'Thử lại', () => location.reload());
   else if (problem === 'damaged') hud.prompt('Bản lưu bị hỏng.', 'Chơi lại từ đầu', () => void restart());
   else hud.toast(saved ? 'Chào bạn quay lại' : STEP_TEXT[game.currentStepName]);
 
