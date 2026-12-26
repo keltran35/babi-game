@@ -53,7 +53,6 @@ for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nha
 test('the menu offers every style and remembers progress', async ({ page }, info) => {
   await page.goto('/?debug');
   await expect(page.locator('.room')).toHaveCount(20); // ten styles, six shops, two orders of each kind
-  await page.screenshot({ path: info.outputPath('menu.png') });
   await page.locator('.room', { hasText: 'Xưởng Bauhaus' }).click();
   await ready(page);
   expect(await page.evaluate(() => (window as unknown as W).__game.level.id)).toBe('bauhaus');
