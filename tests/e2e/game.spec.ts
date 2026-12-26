@@ -57,6 +57,9 @@ test('pen cleans then paints a wall; palm does not move the camera', async ({ pa
   await page.screenshot({ path: info.outputPath('1-start.png') });
   const before = await page.evaluate(() => (window as unknown as W).__game.stage.camera.position.toArray());
 
+  // Let the first-visit toast through so it cannot replace the one checked below.
+  await expect(page.getByRole('status')).toContainText('offline', { timeout: 20_000 });
+
   // Painting a dirty wall is refused.
   await page.getByRole('button', { name: 'Sơn', exact: true }).click();
   await penStroke(page, 'north', [[0.5, 1], [1, 1]]);
