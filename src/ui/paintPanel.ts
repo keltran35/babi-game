@@ -4,6 +4,8 @@ import { hexToHsv, hsvToHex, type Hsv } from './color';
 const KEY = 'babi.colors';
 const MAX_SAVED = 8;
 const HEX = /^#[0-9a-f]{6}$/;
+/** Shared by the wall and furniture panels. */
+let mine: string[] | null = null;
 
 /** Suggested colours, the player's own colours, and a mixer (saturation/brightness square plus hue bar). */
 export class PaintPanel {
@@ -17,7 +19,7 @@ export class PaintPanel {
 
   constructor(private readonly suggested: readonly string[], private readonly pick: (hex: string, live: boolean) => void) {
     this.hsv = hexToHsv(suggested[0]!);
-    this.mine = (loadPref(KEY) ?? '').split(',').filter((c) => HEX.test(c)).slice(0, MAX_SAVED);
+    this.mine = mine ??= (loadPref(KEY) ?? '').split(',').filter((c) => HEX.test(c)).slice(0, MAX_SAVED);
     this.grid = el('div', 'swatches', '', this.root);
     this.square = el('div', 'mix-square', '', this.root);
     this.square.setAttribute('aria-label', 'Độ đậm và sáng');
@@ -29,6 +31,11 @@ export class PaintPanel {
     el('button', 'mix-save', 'Lưu màu này', row).onclick = () => this.keep();
     this.track(this.square, (x, y) => (this.hsv = [this.hsv[0], x, 1 - y]));
     this.track(this.hue, (x) => (this.hsv = [Math.min(359.9, x * 360), this.hsv[1], this.hsv[2]]));
+    this.show();
+  }
+
+  /** Picks up colours saved in the other panel. */
+  refresh(): void {
     this.show();
   }
 

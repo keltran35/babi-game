@@ -1,17 +1,18 @@
 import type { ItemsSnapshot } from './items';
 import type { Rgb } from './surfaceMask';
-import { MASK_SIZE } from './surfaceMask';
+import { Channel, MASK_BYTES, MASK_SIZE, NO_PAPER } from './surfaceMask';
 import type { Surface } from './room';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 const N = MASK_SIZE * MASK_SIZE;
 
 export interface SurfaceSave {
-  /** Interleaved dirt and paint, 2 bytes per texel. */
+  /** Interleaved dirt, paint and damage, 3 bytes per texel. */
   mask: Uint8Array;
-  /** sRGB, 3 bytes per texel. */
+  /** sRGB and wallpaper pattern, 4 bytes per texel. */
   base: Uint8Array;
   paint: Rgb | null;
+  repairDone: boolean;
   cleanDone: boolean;
   paintDone: boolean;
 }
@@ -25,6 +26,8 @@ export interface MetaSave {
   /** 0..1 and a small picture, for the room menu. */
   progress: number;
   thumb: string | null;
+  /** Ids of the owner's wishes that came true; each is worth one heart. */
+  wishes: string[];
 }
 
 export interface SaveData {
@@ -67,6 +70,22 @@ const migrations: Record<number, (old: SaveData) => SaveData> = {
     for (let i = 0; i < base.length; i += 3) if (base[i] === 255) base.fill(0, i, i + 3);
     return { surfaces: { ...old.surfaces, floor: { ...floor, base } }, meta: { ...old.meta, schemaVersion: 3 } };
   },
+  // 3 → 4: walls can be damaged and papered. Rooms already under way have neither.
+  3: (old) => ({
+    surfaces: Object.fromEntries(
+      Object.entries(old.surfaces).map(([id, s]) => {
+        if (s.mask.length !== N * 2 || s.base.length !== N * 3) throw new Error('size');
+        const mask = new Uint8Array(N * MASK_BYTES);
+        const base = new Uint8Array(N * 4).fill(NO_PAPER);
+        for (let k = 0; k < N; k++) {
+          mask.set(s.mask.subarray(k * 2, k * 2 + 2), k * MASK_BYTES);
+          base.set(s.base.subarray(k * 3, k * 3 + 3), k * 4);
+        }
+        return [id, { ...s, mask, base, repairDone: true }];
+      }),
+    ),
+    meta: { ...old.meta, schemaVersion: 4, wishes: [] },
+  }),
 };
 
 /** Upgrades and checks a save from disk or from a file the player picked. Throws SaveError. */
@@ -84,27 +103,29 @@ export function readSave(raw: unknown): SaveData {
   const { meta, surfaces } = data;
   const itemsOk =
     typeof meta.levelId === 'string' && typeof meta.delivered === 'boolean' &&
-    Array.isArray(meta.items?.trash) && Array.isArray(meta.items?.placed) && Array.isArray(meta.items?.stored) &&
+    Array.isArray(meta.items?.trash) && Array.isArray(meta.items?.placed) && Array.isArray(meta.items?.stored) && Array.isArray(meta.wishes) &&
     meta.items.placed.every((p) => p !== null && typeof p === 'object');
   if (!itemsOk || typeof surfaces !== 'object' || surfaces === null) throw new SaveError('damaged');
   for (const s of Object.values(surfaces)) {
     const paintOk = s?.paint === null || (Array.isArray(s?.paint) && s.paint.length === 3 && s.paint.every(Number.isFinite));
-    if (!(s?.mask instanceof Uint8Array) || s.mask.length !== N * 2 || !(s.base instanceof Uint8Array) || s.base.length !== N * 3 || !paintOk)
+    if (!(s?.mask instanceof Uint8Array) || s.mask.length !== N * MASK_BYTES || !(s.base instanceof Uint8Array) || s.base.length !== N * 4 || !paintOk)
       throw new SaveError('damaged');
   }
   return data;
 }
 
 export function captureSurface(s: Surface): SurfaceSave {
-  return { ...s.mask.capture(), paint: s.paint, cleanDone: s.cleanDone, paintDone: s.paintDone };
+  return { ...s.mask.capture(), paint: s.paint, repairDone: s.repairDone, cleanDone: s.cleanDone, paintDone: s.paintDone };
 }
 
 export function restoreSurface(s: Surface, from: SurfaceSave): void {
   s.paint = from.paint;
+  s.repairDone = from.repairDone;
   s.cleanDone = from.cleanDone;
   s.paintDone = from.paintDone;
   s.mask.restore(from.mask, from.base);
   // Captured mid auto-finish: complete it.
-  if (s.cleanDone) s.mask.settle(0, 255);
-  if (s.paintDone) s.mask.settle(1, 255);
+  if (s.repairDone) s.mask.settle(Channel.Damage, 255);
+  if (s.cleanDone) s.mask.settle(Channel.Dirt, 255);
+  if (s.paintDone) s.mask.settle(Channel.Paint, 255);
 }

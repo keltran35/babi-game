@@ -1,14 +1,19 @@
 import type { LevelDef } from '../core/room';
 import type { Progress, ToolId } from '../game';
 import type { FingerMode } from '../input/router';
+import type { LayMode } from '../tools/layTool';
+import type { Wish } from '../core/wishes';
 import { FLOORS, floorCanvas } from '../render/floors';
+import { PAPERS, paperCanvas } from '../render/papers';
 import { el, loadPref, savePref } from './dom';
 import { PaintPanel } from './paintPanel';
 
 export interface HudActions {
   tool(id: ToolId): void;
   color(hex: string, live: boolean): void;
-  floor(pattern: number): void;
+  pattern(mode: LayMode, index: number): void;
+  /** Null = the colour it came in. */
+  dye(hex: string | null): void;
   hint(): void;
   mute(muted: boolean): void;
   fingers(mode: FingerMode): void;
@@ -28,11 +33,12 @@ export interface ActionState {
   redo: boolean;
   rotate: boolean;
   store: boolean;
+  dye: boolean;
   depot: boolean;
 }
 
 const HAND_KEY = 'babi.hand';
-const BAR_NAMES: Record<keyof Progress, string> = { trash: 'Dọn rác', clean: 'Lau dọn', paint: 'Sơn', floor: 'Lát sàn', furnish: 'Xếp đồ' };
+const BAR_NAMES: Record<keyof Progress, string> = { trash: 'Dọn rác', repair: 'Sửa tường', clean: 'Lau dọn', paint: 'Sơn', floor: 'Lát sàn', furnish: 'Xếp đồ' };
 
 /** Toolbar, panels, progress and toasts. Plain DOM: large targets, no text inputs (avoids iPad Scribble). */
 export class Hud {
@@ -44,36 +50,47 @@ export class Hud {
   private readonly rotateBtn: HTMLButtonElement;
   private readonly storeBtn: HTMLButtonElement;
   private readonly depotBtn: HTMLButtonElement;
+  private readonly dyeBtn: HTMLButtonElement;
+  private dyePanel: { root: HTMLElement; paint: PaintPanel } | null = null;
+  private readonly wishBox: HTMLDivElement;
+  private readonly wishBtn: HTMLButtonElement;
+  private readonly cheer: HTMLDivElement;
+  private cheerTimer = 0;
   private readonly prompts: HTMLDivElement;
   private readonly toastBox: HTMLDivElement;
   private toastTimer = 0;
   private current: ToolId = 'hand';
 
-  constructor(root: HTMLElement, level: LevelDef, private readonly act: HudActions) {
+  constructor(private readonly root: HTMLElement, private readonly level: LevelDef, private readonly act: HudActions) {
     root.dataset.hand = loadPref(HAND_KEY) === 'left' ? 'left' : 'right';
 
     const top = el('div', 'progress', '', root);
-    for (const [id, name] of Object.entries(BAR_NAMES)) if (id !== 'floor' || level.mustLayFloor) this.bars.set(id, this.bar(top, name, id));
+    for (const [id, name] of Object.entries(BAR_NAMES)) if ((id !== 'floor' || level.mustLayFloor) && (id !== 'repair' || level.damage)) this.bars.set(id, this.bar(top, name, id));
 
     const bar = el('div', 'toolbar', '', root);
     this.toolButton(bar, 'hand', '🖐️', 'Tay');
+    if (level.damage) this.toolButton(bar, 'repair', '🪛', 'Sửa tường');
     this.toolButton(bar, 'clean', '🧽', 'Lau');
     this.toolButton(bar, 'paint', '🖌️', 'Sơn');
+    this.toolButton(bar, 'paper', '📜', 'Giấy dán');
     this.toolButton(bar, 'tile', '🧱', 'Lát sàn');
     this.button(bar, '💡', 'Gợi ý', () => act.hint());
     this.depotBtn = this.button(bar, '🪑', 'Kho đồ', () => act.depot());
 
     const paint = new PaintPanel(level.paints, (hex, live) => act.color(hex, live)).root;
-    const floor = this.floorPanel(level);
-    root.append(paint, floor);
-    this.panels = { paint, tile: floor };
+    const floor = this.patternPanel('tile', level.floors, (i) => [FLOORS[i]!.name, floorCanvas(i)]);
+    const paper = this.patternPanel('paper', level.papers, (i) => [PAPERS[i]!.name, paperCanvas(i)]);
+    root.append(paint, floor, paper);
+    this.panels = { paint, tile: floor, paper };
 
     const held = el('div', 'held', '', root);
     this.rotateBtn = this.button(held, '🔃', 'Xoay đồ', () => act.rotate());
+    this.dyeBtn = this.button(held, '🎨', 'Đổi màu', () => this.toggleDye());
     this.storeBtn = this.button(held, '📦', 'Cất đi', () => act.store());
 
     const side = el('div', 'sidebar', '', root);
     this.button(side, '🏠', 'Phòng', () => act.home());
+    this.wishBtn = this.button(side, '💌', 'Nguyện vọng', () => (this.wishBox.hidden = !this.wishBox.hidden));
     this.undoBtn = this.button(side, '↩️', 'Hoàn tác', () => act.undo());
     this.redoBtn = this.button(side, '↪️', 'Làm lại', () => act.redo());
     const gear = this.button(side, '⚙️', 'Cài đặt', () => {
@@ -110,15 +127,52 @@ export class Hud {
     this.button(menu, '📥', 'Nhập save', () => act.importSave());
     this.button(menu, '🧹', 'Chơi lại', () => act.restart());
 
+    this.wishBox = el('div', 'wishes', '', root);
+    this.wishBox.hidden = true;
+    this.cheer = el('div', 'cheer', '', root);
     this.prompts = el('div', 'prompts', '', root);
     this.toastBox = el('div', 'toast', '', root);
     this.toastBox.setAttribute('role', 'status');
     this.setTool('hand');
-    this.actions({ undo: false, redo: false, rotate: false, store: false, depot: false });
+    this.actions({ undo: false, redo: false, rotate: false, store: false, dye: false, depot: false });
   }
 
   progress(p: Progress): void {
     for (const [k, row] of this.bars) this.setBar(row, p[k as keyof Progress]);
+  }
+
+  /** The owner's list, and how much of it came true. */
+  wishes(list: readonly Wish[], granted: ReadonlySet<string>): void {
+    this.wishBox.replaceChildren();
+    el('strong', '', `Nguyện vọng của chủ nhà · ${granted.size}/${list.length}`, this.wishBox);
+    for (const w of list) {
+      const row = el('div', granted.has(w.id) ? 'wish done' : 'wish', '', this.wishBox);
+      el('span', '', granted.has(w.id) ? '❤️' : '🤍', row);
+      el('span', '', w.text, row);
+    }
+    this.wishBtn.lastElementChild!.textContent = `${granted.size}/${list.length}`;
+    this.wishBtn.ariaLabel = `Nguyện vọng ${granted.size}/${list.length}`;
+  }
+
+  /** A granted wish gets its own bubble, so step messages cannot hide it. */
+  celebrate(text: string): void {
+    clearTimeout(this.cheerTimer);
+    this.cheer.textContent = `❤️ ${text}`;
+    this.cheer.classList.add('on');
+    this.cheerTimer = window.setTimeout(() => this.cheer.classList.remove('on'), 3600);
+  }
+
+  private toggleDye(): void {
+    if (!this.dyePanel) {
+      const paint = new PaintPanel(this.level.paints, (hex) => this.act.dye(hex));
+      el('button', 'original', 'Trả màu gốc', paint.root).onclick = () => this.act.dye(null);
+      paint.root.classList.add('dye');
+      paint.root.hidden = true;
+      this.root.append(paint.root);
+      this.dyePanel = { root: paint.root, paint };
+    }
+    this.dyePanel.root.hidden = !this.dyePanel.root.hidden;
+    this.dyePanel.paint.refresh();
   }
 
   actions(a: ActionState): void {
@@ -126,6 +180,8 @@ export class Hud {
     this.redoBtn.disabled = !a.redo;
     this.rotateBtn.hidden = !a.rotate;
     this.storeBtn.hidden = !a.store;
+    this.dyeBtn.hidden = !a.dye;
+    if (!a.dye && this.dyePanel) this.dyePanel.root.hidden = true;
     this.depotBtn.hidden = !a.depot;
   }
 
@@ -154,17 +210,18 @@ export class Hud {
     for (const [k, p] of Object.entries(this.panels)) p.hidden = k !== id;
   }
 
-  private floorPanel(level: LevelDef): HTMLElement {
+  private patternPanel(mode: LayMode, indices: readonly number[], look: (i: number) => [string, HTMLCanvasElement]): HTMLElement {
     const box = el('div', 'panel floors');
-    level.floors.forEach((index, i) => {
+    indices.forEach((index, i) => {
+      const [name, picture] = look(index);
       const b = el('button', 'floor', '', box);
       const art = el('span', 'floor-art', '', b);
-      art.style.backgroundImage = `url(${floorCanvas(index).toDataURL()})`;
-      el('span', '', FLOORS[index]!.name, b);
+      art.style.backgroundImage = `url(${picture.toDataURL()})`;
+      el('span', '', name, b);
       b.ariaPressed = String(i === 0);
       b.onclick = () => {
         for (const other of box.children) other.ariaPressed = String(other === b);
-        this.act.floor(index);
+        this.act.pattern(mode, index);
       };
     });
     return box;

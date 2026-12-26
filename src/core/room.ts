@@ -1,4 +1,4 @@
-import { SurfaceMask, type Rgb } from './surfaceMask';
+import { SurfaceMask, type Damage, type Rgb } from './surfaceMask';
 
 export type Vec3 = readonly [number, number, number];
 export type SurfaceKind = 'wall' | 'floor' | 'glass';
@@ -16,10 +16,20 @@ export interface LevelDef {
   frame: string;
   slab: string;
   pipes?: boolean;
+  /** Mouldings under the ceiling, in the frame colour. */
+  cornice?: boolean;
+  /** Timber posts and a top beam. */
+  beams?: boolean;
+  /** Open shutters beside every window. */
+  shutters?: boolean;
+  /** Walls that need repair before washing. */
+  damage?: Partial<Record<string, Damage>>;
   windows: { wall: string; x: number; y: number; w: number; h: number; cols: number; rows: number }[];
   /** Floor pattern the room starts with, and the ones on offer (indices into render/floors). */
   floor: number;
   floors: number[];
+  /** Wallpapers on offer (indices into render/papers). */
+  papers: number[];
   /** New floors are part of the job here; otherwise they are optional. */
   mustLayFloor: boolean;
   /** Suggested wall colours. */
@@ -46,8 +56,10 @@ export interface Surface {
   mask: SurfaceMask;
   /** Colour of the fresh paint layer. */
   paint: Rgb | null;
+  damage: Damage | null;
+  repairDone: boolean;
   cleanDone: boolean;
-  /** Walls: painted. Floor: newly laid. */
+  /** Walls: painted or papered. Floor: newly laid. */
   paintDone: boolean;
 }
 
@@ -74,7 +86,7 @@ export function buildSurfaces(level: LevelDef): Surface[] {
   ): Surface => ({
     id, kind, parent, origin, u, v, normal, width, height,
     mask: new SurfaceMask(width, height, color),
-    paint: null, cleanDone: false, paintDone: false,
+    paint: null, damage: null, repairDone: true, cleanDone: false, paintDone: false,
   });
   const wall = hexToRgb(level.wallColor);
   const white: Rgb = [255, 255, 255];
@@ -98,6 +110,13 @@ export function buildSurfaces(level: LevelDef): Surface[] {
     );
   });
   surfaces.forEach((s, i) => s.mask.fillDirt(level.seed + i * 101, s.kind === 'glass' ? 0.8 : 0.95));
+  surfaces.forEach((s, i) => {
+    const damage = s.kind === 'wall' ? level.damage?.[s.id] : undefined;
+    if (!damage) return;
+    s.damage = damage;
+    s.repairDone = false;
+    s.mask.breakUp(damage, level.seed + 13 + i * 37);
+  });
   return surfaces;
 }
 

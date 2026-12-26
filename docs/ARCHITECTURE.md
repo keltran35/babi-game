@@ -23,6 +23,12 @@ Pointer Events → input/pointerSource → input/router → tools/strokeTool →
 - `tests/unit/content.test.ts` kiểm tra mọi món có mô hình đúng kích thước và mọi phòng xếp được hết đồ.
 - Chỉ thêm vào cuối danh sách trong `boxes`: save nhận diện món đồ theo vị trí trong thùng.
 
+- **Giấy dán:** thêm vào **cuối** `PAPERS` trong `render/papers.ts`. Số 0 là giấy cũ cần cạo.
+- **Nguyện vọng:** thêm vào `core/wishes.ts` và cách đạt được nó vào `tests/unit/wishes.test.ts`. Không đổi `id` đã phát hành, vì save lưu theo `id`.
+- **Đơn đặt hàng:** `makeOrder(n)` luôn sinh ra cùng một phòng cho cùng `n`; save chỉ giữ số `n`. Đổi hàm này, danh mục đồ hoặc phòng mẫu sau khi phát hành sẽ làm đổi phòng người chơi đang làm dở, nên khi đó phải giữ bản cũ của hàm.
+
+Mask: R bẩn, G sơn, B ướt, A hư hỏng còn lại. Lớp `base` của tường: RGB màu nền, A số mẫu giấy dán (255 là không có). Trên đĩa, bề mặt được nén RLE.
+
 Mỗi phòng là một lần tải trang (`?room=id`), nên bộ nhớ GPU luôn sạch khi đổi phòng. Sàn dùng lớp `base` của mask để lưu số thứ tự mẫu sàn, vẽ từ một texture array.
 
 ## Save

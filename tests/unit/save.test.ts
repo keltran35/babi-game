@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS } from '../../src/content/levels';
 import { History } from '../../src/core/history';
-import { SCHEMA_VERSION, SaveError, captureSurface, readSave, restoreSurface, type SaveData } from '../../src/core/save';
+import { SCHEMA_VERSION, SaveError, captureSurface, readSave, restoreSurface, type SaveData, type SurfaceSave } from '../../src/core/save';
+import { expand, squeeze } from '../../src/core/rle';
 import { buildSurfaces } from '../../src/core/room';
 import { Channel } from '../../src/core/surfaceMask';
 import catalog from '../../src/content/catalog.json';
@@ -9,12 +10,18 @@ import { RoomItems, type ItemDef } from '../../src/core/items';
 import { packSave, unpackSave } from '../../src/save/saveFile';
 
 const level = LEVELS[0]!;
+/** A surface as versions 1 to 3 stored it: 2 mask bytes and 3 colour bytes per texel. */
+const old = (s: SurfaceSave) => {
+  const drop = (d: Uint8Array, of: number) => d.filter((_, i) => i % of !== of - 1);
+  return { mask: drop(s.mask, 3), base: drop(s.base, 4), paint: s.paint, cleanDone: s.cleanDone, paintDone: s.paintDone };
+};
+const oldAll = (all: Record<string, SurfaceSave>) => Object.fromEntries(Object.entries(all).map(([id, s]) => [id, old(s)]));
 const make = (): SaveData => {
   const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
   wall.mask.stamp(Channel.Dirt, { x: 1, y: 1, rx: 0.5, ry: 0.5, angle: 0, strength: 1, softness: 0 });
   wall.paint = [10, 20, 30];
   return {
-    meta: { schemaVersion: SCHEMA_VERSION, levelId: 'attic', savedAt: 1, delivered: false, progress: 0, thumb: null, items: { trash: [1], placed: [], stored: [] } },
+    meta: { schemaVersion: SCHEMA_VERSION, levelId: 'attic', savedAt: 1, delivered: false, progress: 0, thumb: null, wishes: [], items: { trash: [1], placed: [], stored: [] } },
     surfaces: { south: captureSurface(wall) },
   };
 };
@@ -30,6 +37,14 @@ describe('save', () => {
     expect(wall.mask.cleanProgress()).toBeGreaterThan(0);
   });
 
+  it('packs for storage without loss, whether uniform or noisy', () => {
+    const noisy = captureSurface(buildSurfaces(level).find((s) => s.id === 'north')!);
+    const flat = new Uint8Array(noisy.mask.length).fill(7);
+    for (const [data, planes] of [[noisy.mask, 3], [noisy.base, 4], [flat, 3], [Uint8Array.from({ length: 600 }, (_, i) => (i * 97) % 251), 3]] as const)
+      expect(expand(squeeze(data, planes), planes, data.length)).toEqual(data);
+    expect(squeeze(flat, 3).length).toBeLessThan(flat.length / 100);
+  });
+
   it('completes a surface saved mid auto-finish', () => {
     const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
     restoreSurface(wall, { ...captureSurface(wall), cleanDone: true });
@@ -40,17 +55,19 @@ describe('save', () => {
     const v2 = make();
     const floor = captureSurface(buildSurfaces(level).find((x) => x.id === 'floor')!);
     floor.base.fill(255);
-    const old = {
-      surfaces: { ...v2.surfaces, floor },
+    const v1 = {
+      surfaces: oldAll({ ...v2.surfaces, floor }),
       meta: {
         schemaVersion: 1, levelId: 'attic', savedAt: 1, delivered: true,
         items: { trash: [], placed: [{ uid: 'b:0', item: 'shelf', on: 'floor', x: 1, y: 1, rot: 0 }, { uid: 'c:0', item: 'fan', on: 'b:0', x: 0, y: 0, rot: 0 }] },
       },
     };
-    const data = readSave(old);
+    const data = readSave(v1);
     expect(data.meta.schemaVersion).toBe(SCHEMA_VERSION);
     expect(data.meta.items.placed.map((p) => p.level)).toEqual([0, 4]);
-    expect(data.surfaces.floor!.base.every((b) => b === 0)).toBe(true);
+    expect(data.surfaces.floor!.base.every((b, i) => b === (i % 4 === 3 ? 255 : 0))).toBe(true);
+    expect(data.surfaces.south!.repairDone).toBe(true);
+    expect(data.meta.wishes).toEqual([]);
     const items = new RoomItems(level, buildSurfaces(level), catalog as ItemDef[]);
     items.restore(data.meta.items);
     expect(items.placed).toHaveLength(2);
@@ -60,10 +77,9 @@ describe('save', () => {
     const v2 = make();
     const floor = captureSurface(buildSurfaces(level).find((x) => x.id === 'floor')!);
     floor.base.fill(255);
-    floor.base.set([3, 255, 255], 0);
-    const data = readSave({ surfaces: { ...v2.surfaces, floor }, meta: { ...v2.meta, schemaVersion: 2 } });
-    expect([...data.surfaces.floor!.base.slice(0, 6)]).toEqual([3, 255, 255, 0, 0, 0]);
-    expect(data.surfaces.floor!.base.indexOf(255, 3)).toBe(-1);
+    floor.base.set([3, 255, 255, 255], 0);
+    const data = readSave({ surfaces: oldAll({ ...v2.surfaces, floor }), meta: { ...v2.meta, schemaVersion: 2 } });
+    expect([...data.surfaces.floor!.base.slice(0, 8)]).toEqual([3, 255, 255, 255, 0, 0, 0, 255]);
   });
 
   it('refuses newer and damaged saves', () => {

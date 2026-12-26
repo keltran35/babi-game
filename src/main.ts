@@ -1,5 +1,5 @@
 import './ui/style.css';
-import { LEVELS } from './content/levels';
+import { levelById } from './content/levels';
 import catalog from './content/catalog.json';
 import type { ItemDef } from './core/items';
 import type { LevelDef } from './core/room';
@@ -19,6 +19,9 @@ const NOTICES: Record<Notice, string> = {
   'floor-dirty': 'Lau sạch sàn trước đã',
   'glass-paint': 'Đừng sơn lên kính nhé',
   dirty: 'Lau sạch tường này trước đã',
+  broken: 'Sửa tường này trước đã: cạo giấy cũ, trám vết nứt',
+  sound: 'Chỗ này không cần sửa',
+  'not-wall': 'Giấy dán chỉ dùng cho tường thôi',
   littered: 'Nhặt hết rác rồi hãy lau sàn',
   'no-room': 'Chỗ này chật quá',
   'pull-from-box': 'Kéo từ thùng ra để lấy đồ',
@@ -26,8 +29,9 @@ const NOTICES: Record<Notice, string> = {
 
 const STEP_TEXT: Record<Step, string> = {
   trash: 'Nhặt rác bỏ vào bao: chạm hoặc quét qua',
-  clean: 'Hết rác! Giờ lau tường, sàn và cửa sổ',
-  paint: 'Sạch bong! Chọn màu rồi sơn các bức tường',
+  repair: 'Hết rác! Cạo giấy dán cũ và trám vết nứt trên tường',
+  clean: 'Giờ lau tường, sàn và cửa sổ',
+  paint: 'Sạch bong! Sơn hoặc dán giấy cho các bức tường',
   floor: 'Tường đẹp rồi! Chọn mẫu và lát sàn mới',
   furnish: 'Đồ đã tới! Kéo từ thùng ra rồi đặt vào phòng',
   done: 'Phòng đã xong, đẹp quá! Mở Kho đồ để trang trí thêm',
@@ -55,11 +59,11 @@ async function openSave(level: LevelDef): Promise<{ slot: SaveSlot | null; saved
 
 async function boot(): Promise<void> {
   const root = document.querySelector<HTMLElement>('#hud')!;
-  const level = LEVELS.find((l) => l.id === params.get('room'));
+  const level = levelById(params.get('room'));
   if (level) return play(root, level);
   document.querySelector<HTMLElement>('#scene')!.hidden = true;
   const saves = await SaveSlot.summaries().catch(() => new Map<string, never>());
-  showHome(root, LEVELS, saves, go);
+  showHome(root, saves, go);
   registerPwa(menuMessages(root));
 }
 
@@ -83,6 +87,8 @@ function menuMessages(root: HTMLElement) {
 async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const { slot, saved, problem } = await openSave(level);
+  // Hearts earned in the other rooms; this one counts live.
+  const others = await SaveSlot.summaries().then((all) => [...all].reduce((n, [id, s]) => (id === level.id ? n : n + s.hearts), 0), () => 0);
 
   const restart = async () => {
     try {
@@ -96,7 +102,8 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const hud = new Hud(root, level, {
     tool: (t) => game.setTool(t),
     color: (c, live) => game.setColor(c, live),
-    floor: (f) => game.setFloor(f),
+    pattern: (mode, i) => game.setPattern(mode, i),
+    dye: (hex) => game.dye(hex),
     store: () => game.hand.store(),
     depot: () => depot.toggle(),
     home: () => void leave(),
@@ -114,7 +121,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     hud.setTool('hand');
     game.setTool('hand');
     game.fetch(id);
-  });
+  }, () => others + game.granted.size);
   root.append(depot.root);
   const leave = async () => {
     game.takeThumb();
@@ -133,7 +140,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     try {
       data = await unpackSave(file);
       if (data.meta.levelId !== level.id) {
-        const other = LEVELS.find((l) => l.id === data.meta.levelId);
+        const other = levelById(data.meta.levelId);
         hud.toast(other ? `File này là của phòng "${other.name}"` : 'File này không phải save của game');
         return;
       }
@@ -147,7 +154,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   let saveTrouble = false;
   const game = new Game(canvas, level, catalog as ItemDef[], saved, {
     progress: (p) => hud.progress(p),
-    surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : 'Tường mới tinh!'),
+    surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
     step: (step) => {
       hud.toast(STEP_TEXT[step]);
       hud.setTool(STEP_TOOL[step]);
@@ -155,6 +162,10 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     },
     notice: (what) => hud.toast(NOTICES[what]),
     unpacked: (name) => hud.toast(name),
+    wish: (w) => {
+      hud.celebrate(w.text);
+      hud.wishes(game.wishes, game.granted);
+    },
     penDetected: () => hud.toast('Đã nhận bút. Ngón tay giờ dùng để xoay phòng'),
     actions: (a) => {
       hud.actions(a);
@@ -163,6 +174,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     dirty: (id) => slot?.mark(id),
   });
   hud.setTool(game.tool);
+  hud.wishes(game.wishes, game.granted);
 
   if (slot && !problem) {
     slot.onError = (e) => {

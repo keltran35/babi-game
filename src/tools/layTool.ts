@@ -3,16 +3,21 @@ import type { PointerSample } from '../input/router';
 import type { Aimer } from './aimer';
 
 export const TILE = 0.5; // metres
+const STRIP = 0.5;
 const FINISH_AT = 0.96;
 
-export type LayRefusal = 'not-floor' | 'floor-dirty';
+export type LayRefusal = 'not-floor' | 'floor-dirty' | 'not-wall' | 'dirty' | 'broken';
+export type LayMode = 'tile' | 'paper';
 
-/** Lays new floor, one square per pen touch or a run of them per stroke. */
+/** Lays floor squares or hangs strips of wallpaper: one per pen touch, a run of them per stroke. */
 export class LayTool {
-  pattern = 0;
+  mode: LayMode = 'tile';
+  readonly pattern: Record<LayMode, number> = { tile: 0, paper: 1 };
   changed = 0;
   onBegin: (floor: Surface) => void = () => {};
   onRefused: (why: LayRefusal) => void = () => {};
+  /** Fixed for the length of a stroke. */
+  private held: LayMode = 'tile';
   /** A square clicked into place. */
   onLaid: () => void = () => {};
   private floor: Surface | null = null;
@@ -27,8 +32,16 @@ export class LayTool {
   start(p: PointerSample): void {
     const hit = this.aimer.pick(p.x, p.y);
     if (!hit) return;
-    if (hit.surface.kind !== 'floor') return this.onRefused('not-floor');
-    if (!hit.surface.cleanDone) return this.onRefused('floor-dirty');
+    const s = hit.surface;
+    if (this.mode === 'tile') {
+      if (s.kind !== 'floor') return this.onRefused('not-floor');
+      if (!s.cleanDone) return this.onRefused('floor-dirty');
+    } else {
+      if (s.kind !== 'wall') return this.onRefused('not-wall');
+      if (!s.repairDone) return this.onRefused('broken');
+      if (!s.cleanDone) return this.onRefused('dirty');
+    }
+    this.held = this.mode;
     this.onBegin(hit.surface);
     this.floor = hit.surface;
     this.changed = 0;
@@ -55,11 +68,15 @@ export class LayTool {
   private lay(x: number, y: number): void {
     const f = this.floor!;
     if (x < 0 || y < 0 || x >= f.width || y >= f.height) return;
-    const n = f.mask.lay(Math.floor(x / TILE) * TILE, Math.floor(y / TILE) * TILE, TILE, TILE, this.pattern);
+    const pattern = this.pattern[this.held];
+    const n = this.held === 'tile'
+      ? f.mask.lay(Math.floor(x / TILE) * TILE, Math.floor(y / TILE) * TILE, TILE, TILE, pattern)
+      : f.mask.hang(Math.floor(x / STRIP) * STRIP, STRIP, pattern);
     if (!n) return;
     this.changed += n;
-    if (!f.paintDone && f.mask.layProgress() >= FINISH_AT) {
-      f.mask.layRest(this.pattern);
+    if (!f.paintDone && (this.held === 'tile' ? f.mask.layProgress() : f.mask.paintProgress()) >= FINISH_AT) {
+      if (this.held === 'tile') f.mask.layRest(pattern);
+      else f.mask.hangRest(pattern);
       f.paintDone = true;
     }
     this.onLaid();

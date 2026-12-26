@@ -2,9 +2,11 @@
 
 **Ý tưởng:** về sửa lại căn gác tập thể của bà ở một thành phố Việt Nam. Không thua, không đếm giờ, không chấm điểm.
 
-**Vòng chơi:** chọn phòng → dọn rác → lau → sơn → lát sàn → mở thùng, xếp đồ → trang trí tự do bằng Kho đồ.
+**Vòng chơi:** chọn phòng hoặc nhận đơn → dọn rác → sửa tường → lau → sơn hoặc dán giấy → lát sàn → mở thùng, xếp đồ → trang trí tự do bằng Kho đồ.
 
-**Phòng:** Hà Nội xưa, Bauhaus, Industrial, Minimal. Mở sẵn cả bốn. Mỗi phòng có kiến trúc, bảng màu, mẫu sàn và đồ riêng; Kho đồ cho trộn mọi style.
+**Phòng:** mười phòng, mỗi phòng một style, mở sẵn tất cả. Thêm đơn đặt hàng tự sinh không giới hạn, khác nhau về kích thước, cửa sổ, hư hỏng và đồ.
+
+**Nguyện vọng:** mỗi chủ nhà có 4-10 mong muốn về cách sắp xếp và màu sắc. Không bắt buộc, không trừ điểm. Làm được một điều nhận một tim, không bao giờ mất. Tim mở 10 món đồ hiếm (4 đến 150 tim).
 
 **Luật cảm giác chơi**
 - Nét cọ khóa vào bề mặt bắt đầu chạm, không lem sang chỗ khác.

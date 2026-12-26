@@ -60,6 +60,14 @@ test('pen cleans then paints a wall; palm does not move the camera', async ({ pa
   // Let the first-visit toast through so it cannot replace the one checked below.
   await expect(page.getByRole('status')).toContainText('offline', { timeout: 20_000 });
 
+  // A cracked wall is repaired first, with real strokes.
+  await page.getByRole('button', { name: 'Lau', exact: true }).click();
+  await penStroke(page, 'north', [[0.5, 1], [1, 1]]);
+  await expect(page.getByRole('status')).toContainText('Sửa tường này');
+  await page.getByRole('button', { name: 'Sửa tường' }).click();
+  for (let i = 0; i < 2; i++) await penStroke(page, 'north', zigzag(5, 2.8, 0.1));
+  expect(await page.evaluate(() => (window as unknown as W).__game.surfaces.find((x) => x.id === 'north')!.repairDone)).toBe(true);
+
   // Painting a dirty wall is refused.
   await page.getByRole('button', { name: 'Sơn', exact: true }).click();
   await penStroke(page, 'north', [[0.5, 1], [1, 1]]);
@@ -100,7 +108,8 @@ test('litter must go before the floor is mopped; floor and window clean to a fin
   await sweep(page);
   await page.waitForTimeout(150);
   await page.screenshot({ path: info.outputPath('sweep.png') });
-  await expect(page.getByRole('button', { name: 'Lau', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Sửa tường' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Lau', exact: true }).click();
   for (let i = 0; i < 3; i++) {
     await penStroke(page, 'floor', zigzag(5, 4, 0.15));
     await penStroke(page, 'glass0', zigzag(1.6, 1.3, 0.12));
@@ -113,6 +122,8 @@ test('litter must go before the floor is mopped; floor and window clean to a fin
 test('a new colour started mid auto-finish does not fill itself in', async ({ page }) => {
   await page.evaluate(() => {
     const s = (window as unknown as W).__game.surfaces.find((x) => x.id === 'north')!;
+    s.mask.settle(3, 255);
+    s.repairDone = true;
     s.mask.settle(0, 255);
     s.cleanDone = true;
   });
@@ -157,7 +168,7 @@ test('gaps in the toolbar do not reach the room', async ({ page }) => {
 });
 
 test('switching tool mid-stroke does not change the stroke', async ({ page }) => {
-  await page.getByRole('button', { name: 'Lau', exact: true }).click();
+  await page.getByRole('button', { name: 'Sửa tường' }).click();
   await page.mouse.move(840, 260); // a wall
   await page.mouse.down();
   const tools = await page.evaluate(() => {
@@ -165,7 +176,7 @@ test('switching tool mid-stroke does not change the stroke', async ({ page }) =>
     g.setTool('paint');
     return [g.brush.currentTool, g.brush.tool];
   });
-  expect(tools).toEqual(['clean', 'paint']);
+  expect(tools).toEqual(['repair', 'paint']);
   await page.mouse.up();
 });
 

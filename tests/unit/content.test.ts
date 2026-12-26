@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import catalog from '../../src/content/catalog.json';
-import { LEVELS, STYLE_NAMES } from '../../src/content/levels';
+import { LEVELS, STYLE_NAMES, levelById, wishCount } from '../../src/content/levels';
+import { orderId } from '../../src/content/levels/orders';
+import { makeWishes } from '../../src/core/wishes';
 import { RoomItems, type ItemDef, type Placed } from '../../src/core/items';
 import { buildSurfaces } from '../../src/core/room';
 import { itemGeometry } from '../../src/render/models';
@@ -23,7 +25,9 @@ describe.each(defs)('item $id', (def) => {
   });
 });
 
-describe.each(LEVELS)('room $name', (level) => {
+const orders = Array.from({ length: 40 }, (_, i) => levelById(orderId(i + 1))!);
+
+describe.each([...LEVELS, ...orders])('room $id $name', (level) => {
   it('can be finished: every item has somewhere to go, in unpacking order', () => {
     const surfaces = buildSurfaces(level);
     const items = new RoomItems(level, surfaces, defs);
@@ -50,9 +54,15 @@ describe.each(LEVELS)('room $name', (level) => {
     };
     for (const b of level.boxes) for (const c of items.packed(b.id)) expect(place(c.uid, c.item), c.item).toBe(true);
     expect(items.unpacked).toBe(items.total);
-    expect(items.total).toBeGreaterThanOrEqual(30);
+    expect(items.total).toBeGreaterThanOrEqual(LEVELS.includes(level) ? 30 : 22);
     // Books and decor belong on furniture, not on the floor.
     const small = items.placed.filter((p) => items.def(p).kind === 'small');
     expect(small.filter((p) => p.on === 'floor').map((p) => p.item)).toEqual([]);
+  });
+
+  it('has a full, varied list of wishes', () => {
+    const wishes = makeWishes(level, defs, wishCount(level), STYLE_NAMES);
+    expect(wishes).toHaveLength(wishCount(level));
+    expect(new Set(wishes.map((w) => w.text)).size).toBe(wishes.length);
   });
 });

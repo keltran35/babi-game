@@ -161,6 +161,18 @@ it('books stop at the side panels, except on the open top', () => {
   expect(book(4).x).toBeCloseTo(0.45 - 0.02);
 });
 
+it('a new colour is kept by saves, junk is not', () => {
+  items.put(at('a:2', 'desk', 2, 2));
+  items.dye('a:2', '#aa3311');
+  const s = items.snapshot();
+  items.dye('a:2', null);
+  expect(items.find('a:2')).not.toHaveProperty('color');
+  items.restore(s);
+  expect(items.find('a:2')!.color).toBe('#aa3311');
+  items.restore({ ...s, placed: [{ ...s.placed[0]!, color: 'url(x)' }] });
+  expect(items.find('a:2')).not.toHaveProperty('color');
+});
+
 describe('store room', () => {
   it('hangs things only on walls in view', () => {
     expect(items.addExtra('clock', (w) => w === 'east')!.on).toBe('east');

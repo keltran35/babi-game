@@ -128,5 +128,14 @@
         "candle"
       ]
     }
-  ]
+  ],
+  "papers": [
+    3,
+    2,
+    7,
+    8
+  ],
+  "damage": {
+    "north": "cracks"
+  }
 }

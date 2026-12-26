@@ -1,0 +1,151 @@
+{
+  "id": "retro",
+  "name": "Phòng khách 1974",
+  "style": "retro",
+  "blurb": "Cam cháy, đĩa than và đèn dung nham",
+  "seed": 1974,
+  "room": {
+    "width": 6,
+    "depth": 4.8,
+    "height": 2.8
+  },
+  "wallColor": "#cdb890",
+  "wall": "plaster",
+  "skirting": "#8c4a2b",
+  "frame": "#8a5a38",
+  "slab": "#7a4a30",
+  "damage": {
+    "north": "paper",
+    "west": "paper",
+    "south": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 2,
+      "y": 0.8,
+      "w": 2.2,
+      "h": 1.4,
+      "cols": 3,
+      "rows": 1
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    13,
+    4,
+    11,
+    6
+  ],
+  "papers": [
+    4,
+    2,
+    10,
+    8
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#d9692f",
+    "#e5a93a",
+    "#8c4a2b",
+    "#6f8a5a",
+    "#efe0c0",
+    "#3f7f86"
+  ],
+  "look": {
+    "background": "#f0dcbc",
+    "sun": "#ffdfb0",
+    "sunPower": 2.8,
+    "ground": "#cbb08a"
+  },
+  "trash": 28,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.2,
+      "y": 0.6,
+      "items": [
+        "r-rug",
+        "r-sofa",
+        "r-shelf",
+        "r-console"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Ngồi chơi",
+      "x": 2.5,
+      "y": 0.6,
+      "items": [
+        "r-egg",
+        "r-table",
+        "r-egg",
+        "r-floorlamp",
+        "r-cactus"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.8,
+      "y": 0.6,
+      "items": [
+        "r-sunburst",
+        "r-poster",
+        "r-poster"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Nghe nhìn",
+      "x": 5.1,
+      "y": 0.6,
+      "items": [
+        "r-tv",
+        "r-record",
+        "r-phone",
+        "r-lava",
+        "r-mushroom",
+        "r-cups"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Sách",
+      "x": 5.4,
+      "y": 1.9,
+      "items": [
+        "book2",
+        "book5",
+        "book1",
+        "book4",
+        "book3",
+        "book6",
+        "book2",
+        "book1",
+        "magazines",
+        "magazines"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Lặt vặt",
+      "x": 0.6,
+      "y": 1.9,
+      "items": [
+        "succulent",
+        "mug",
+        "candle",
+        "frame",
+        "r-lava",
+        "globe",
+        "r-cups"
+      ]
+    }
+  ]
+}

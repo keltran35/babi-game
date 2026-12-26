@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { Surface } from '../core/room';
-import type { BrushShape } from '../core/brush';
+import type { BrushId, BrushShape } from '../core/brush';
 
 /** The cloth or roller that follows the pen, plus a footprint ring shown on hover. */
 export class ToolView {
   readonly group = new THREE.Group();
   private readonly cloth: THREE.Mesh;
   private readonly roller = new THREE.Group();
+  private readonly scraper = new THREE.Group();
+  private readonly blade: THREE.Mesh;
   private readonly drum: THREE.Mesh;
   private readonly drumMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 });
   private readonly ring: THREE.LineLoop;
@@ -28,6 +30,9 @@ export class ToolView {
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.24).translate(0, -0.16, 0.07), metal);
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.2).translate(0, -0.36, 0.07), grip);
     this.roller.add(this.drum, arm, handle);
+    this.blade = new THREE.Mesh(new THREE.BoxGeometry(2, 0.09, 0.008).translate(0, -0.045, 0), metal);
+    this.scraper.add(this.blade, new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.02, 0.2).translate(0, -0.18, 0), grip));
+    this.scraper.rotation.x = 0.7;
     const pts = Array.from({ length: 48 }, (_, i) => {
       const a = (i / 48) * Math.PI * 2;
       const c = Math.cos(a);
@@ -40,7 +45,7 @@ export class ToolView {
       new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthTest: false }),
     );
     this.ring.renderOrder = 10;
-    this.group.add(this.cloth, this.roller, this.ring);
+    this.group.add(this.cloth, this.roller, this.scraper, this.ring);
     this.group.visible = false;
   }
 
@@ -51,7 +56,7 @@ export class ToolView {
   }
 
   show(
-    tool: 'clean' | 'paint', s: Surface, x: number, y: number, shape: BrushShape, angle: number,
+    tool: BrushId, s: Surface, x: number, y: number, shape: BrushShape, angle: number,
     drawing: boolean, press: number, color: string,
   ): void {
     this.u.set(...s.u);
@@ -66,10 +71,14 @@ export class ToolView {
     const lift = drawing ? 0 : 0.05;
     this.cloth.visible = tool === 'clean';
     this.roller.visible = tool === 'paint';
+    this.scraper.visible = tool === 'repair';
     if (tool === 'clean') {
       const thick = 0.045 * (1.25 - 0.6 * (drawing ? press : 0)); // squashes under pressure
       this.cloth.scale.set(shape.rx * 0.62, shape.ry * 0.62, thick);
       this.cloth.position.z = lift + thick * 0.6;
+    } else if (tool === 'repair') {
+      this.blade.scale.x = shape.rx * 0.95;
+      this.scraper.position.z = lift + 0.01;
     } else {
       this.drum.scale.set(shape.rx * 0.95, 0.05, 0.05);
       this.roller.position.z = lift + 0.05;

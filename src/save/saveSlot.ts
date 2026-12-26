@@ -1,8 +1,16 @@
 import { openDB, type IDBPDatabase } from 'idb';
+import { expand, squeeze } from '../core/rle';
+import { MASK_BYTES, MASK_SIZE } from '../core/surfaceMask';
 import { SCHEMA_VERSION, readSave, type MetaSave, type SaveData, type SurfaceSave } from '../core/save';
 
 const DB = 'babi';
 const DELAY = 400;
+const N = MASK_SIZE * MASK_SIZE;
+
+/** Surfaces are run-length coded on disk since schema 4; older records are plain. */
+type Stored = SurfaceSave & { packed?: true };
+const pack = (s: SurfaceSave): Stored => ({ ...s, mask: squeeze(s.mask, MASK_BYTES), base: squeeze(s.base, 4), packed: true });
+const unpack = ({ packed, ...s }: Stored): SurfaceSave => (packed ? { ...s, mask: expand(s.mask, MASK_BYTES, N * MASK_BYTES), base: expand(s.base, 4, N * 4) } : s);
 
 export interface SaveSource {
   meta(): MetaSave;
@@ -12,6 +20,7 @@ export interface SaveSource {
 export interface RoomSummary {
   progress: number;
   thumb: string | null;
+  hearts: number;
 }
 
 /** Autosave for one level. Writes only the surfaces that changed, in one transaction with the rest. */
@@ -58,7 +67,7 @@ export class SaveSlot {
     const metas = (await slot.db!.getAll('meta')) as Partial<MetaSave>[];
     slot.db!.close();
     // Rooms saved by an older version have no numbers yet.
-    return new Map(metas.map((m) => [String(m.levelId), { progress: m.progress ?? (m.delivered ? 0.7 : 0.1), thumb: m.thumb ?? null }]));
+    return new Map(metas.map((m) => [String(m.levelId), { progress: m.progress ?? (m.delivered ? 0.7 : 0.1), thumb: m.thumb ?? null, hearts: m.wishes?.length ?? 0 }]));
   }
 
   /** Returns null when there is no save. Throws SaveError when there is one that cannot be used. */
@@ -69,7 +78,7 @@ export class SaveSlot {
     const range = this.range();
     const [keys, values] = await Promise.all([tx.objectStore('surfaces').getAllKeys(range), tx.objectStore('surfaces').getAll(range)]);
     const prefix = this.levelId.length + 1;
-    const data = readSave({ meta, surfaces: Object.fromEntries(keys.map((k, i) => [String(k).slice(prefix), values[i]])) });
+    const data = readSave({ meta, surfaces: Object.fromEntries(keys.map((k, i) => [String(k).slice(prefix), unpack(values[i] as Stored)])) });
     // The next save stamps the new version on everything, so upgraded surfaces must go with it.
     if (meta.schemaVersion !== SCHEMA_VERSION) for (const id of Object.keys(data.surfaces)) this.dirty.add(id);
     return data;
@@ -163,7 +172,7 @@ export class SaveSlot {
     const ops: Promise<unknown>[] = [];
     if (clear) ops.push(store.delete(this.range()));
     ops.push(tx.objectStore('meta').put(meta, this.levelId));
-    for (const [id, s] of surfaces) ops.push(store.put(s, `${this.levelId}/${id}`));
+    for (const [id, s] of surfaces) ops.push(store.put(pack(s), `${this.levelId}/${id}`));
     await Promise.all([...ops, tx.done]);
   }
 

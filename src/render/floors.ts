@@ -1,83 +1,7 @@
-import * as THREE from 'three';
-import { mulberry32 } from '../core/random';
-
-export interface FloorPattern {
-  name: string;
-  /** Metres covered by one repeat. */
-  size: number;
-  draw(g: CanvasRenderingContext2D, s: number): void;
-}
-
-const S = 256;
-
-const disc = (g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) => {
-  g.fillStyle = color;
-  g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
-  g.fill();
-};
-const fill = (g: CanvasRenderingContext2D, color: string) => {
-  g.fillStyle = color;
-  g.fillRect(0, 0, S, S);
-};
-const corners = [[0, 0], [S, 0], [0, S], [S, S]] as const;
-const grout = (g: CanvasRenderingContext2D, color: string, cells = 1) => {
-  g.strokeStyle = color;
-  g.lineWidth = 3;
-  for (let i = 0; i <= cells; i++) {
-    const p = (S * i) / cells;
-    g.beginPath();
-    g.moveTo(p, 0);
-    g.lineTo(p, S);
-    g.moveTo(0, p);
-    g.lineTo(S, p);
-    g.stroke();
-  }
-};
-/** Soft wrapping stains; colours are "r,g,b". */
-const clouds = (g: CanvasRenderingContext2D, seed: number, n: number, colors: string[], alpha: number, min: number, max: number) => {
-  const rnd = mulberry32(seed);
-  for (let i = 0; i < n; i++) {
-    const [x, y, r] = [rnd() * S, rnd() * S, min + rnd() * (max - min)];
-    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
-      const fade = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-      fade.addColorStop(0, `rgba(${colors[i % colors.length]},${alpha})`);
-      fade.addColorStop(1, `rgba(${colors[i % colors.length]},0)`);
-      g.fillStyle = fade;
-      g.fillRect(0, 0, S, S);
-    }
-  }
-};
-/** Speckles that wrap around the edges. */
-const speckle = (g: CanvasRenderingContext2D, seed: number, n: number, colors: string[], min: number, max: number) => {
-  const rnd = mulberry32(seed);
-  for (let i = 0; i < n; i++) {
-    const [x, y, r] = [rnd() * S, rnd() * S, min + rnd() * (max - min)];
-    const c = colors[i % colors.length]!;
-    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) if (x + ox > -r && x + ox < S + r && y + oy > -r && y + oy < S + r) disc(g, x + ox, y + oy, r, c);
-  }
-};
-const planks = (g: CanvasRenderingContext2D, seed: number, tones: string[], gap: string) => {
-  const rnd = mulberry32(seed);
-  const rows = 8;
-  const h = S / rows;
-  for (let r = 0; r < rows; r++) {
-    const cut = Math.floor(rnd() * S);
-    for (const [x, c] of [[cut, r * 2], [cut - S, r * 2], [cut + S / 2, r * 2 + 1], [cut - S / 2, r * 2 + 1]] as const) {
-      g.fillStyle = tones[(c * 5 + seed) % tones.length]!;
-      g.fillRect(x, r * h, S / 2, h);
-      g.fillStyle = gap;
-      g.fillRect(x, r * h, 2, h);
-    }
-    g.fillStyle = 'rgba(60,35,15,.10)';
-    for (let i = 0; i < 4; i++) g.fillRect(0, r * h + 4 + rnd() * (h - 8), S, 1);
-    g.fillStyle = gap;
-    g.fillRect(0, r * h, S, 2);
-  }
-};
+import { S, clouds, corners, disc, fill, grout, patternArray, patternCanvas, planks, speckle, type Pattern } from './pattern';
 
 /** Order matters: saves refer to patterns by index. Only ever append. */
-export const FLOORS: readonly FloorPattern[] = [
+export const FLOORS: readonly Pattern[] = [
   {
     name: 'Gạch bông hoa', size: 0.4,
     draw(g) {
@@ -204,26 +128,90 @@ export const FLOORS: readonly FloorPattern[] = [
       g.stroke();
     },
   },
+  {
+    name: 'Chiếu tatami', size: 1.8,
+    draw(g) {
+      const mat = (x: number, y: number, w: number, h: number) => {
+        g.fillStyle = w > h ? '#cdc48f' : '#c6bd86';
+        g.fillRect(x, y, w, h);
+        g.fillStyle = 'rgba(110,100,50,.16)';
+        if (w > h) for (let i = y + 2; i < y + h; i += 4) g.fillRect(x, i, w, 1);
+        else for (let i = x + 2; i < x + w; i += 4) g.fillRect(i, y, 1, h);
+        g.fillStyle = '#4d5a3c';
+        if (w > h) [y, y + h - 5].forEach((v) => g.fillRect(x, v, w, 5));
+        else [x, x + w - 5].forEach((v) => g.fillRect(v, y, 5, h));
+      };
+      mat(0, 0, S / 2, S);
+      mat(S / 2, 0, S / 2, S);
+    },
+  },
+  {
+    name: 'Gỗ xương cá', size: 0.9,
+    draw(g) {
+      fill(g, '#8a5f3b');
+      const tones = ['#b98a5c', '#a97a4e', '#c4986a', '#b08153'];
+      const n = 8;
+      const h = S / n;
+      for (let c = 0; c < 2; c++)
+        for (let r = -5; r < n + 5; r++) {
+          g.fillStyle = tones[(((r + 8) % n) * 3 + c) % 4]!;
+          const [x, d] = c ? [S / 2, S / 2] : [0, -S / 2];
+          const y = r * h + (c ? 0 : S / 2);
+          g.beginPath();
+          g.moveTo(x + 1, y + 2);
+          g.lineTo(x + S / 2 - 1, y + d + 2);
+          g.lineTo(x + S / 2 - 1, y + d + h - 1);
+          g.lineTo(x + 1, y + h - 1);
+          g.fill();
+        }
+    },
+  },
+  {
+    name: 'Gạch men xanh', size: 0.5,
+    draw(g) {
+      fill(g, '#f3f1e8');
+      for (const [x, y] of corners) {
+        disc(g, x, y, 104, '#2f6ea8');
+        disc(g, x, y, 84, '#f3f1e8');
+        disc(g, x, y, 40, '#e2b13c');
+      }
+      g.save();
+      g.translate(S / 2, S / 2);
+      for (let i = 0; i < 4; i++) {
+        g.rotate(Math.PI / 2);
+        g.fillStyle = '#2f6ea8';
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(34, -40, 0, -92);
+        g.quadraticCurveTo(-34, -40, 0, 0);
+        g.fill();
+      }
+      g.restore();
+      disc(g, S / 2, S / 2, 14, '#e2b13c');
+      grout(g, 'rgba(120,130,140,.6)');
+    },
+  },
+  {
+    name: 'Vòng tròn retro', size: 0.8,
+    draw(g) {
+      fill(g, '#e9c9a0');
+      for (const [x, y] of [...corners, [S / 2, S / 2]] as const)
+        for (const [r, c] of [[88, '#8c4a2b'], [68, '#e07b39'], [46, '#f0b84a'], [22, '#8c4a2b']] as const) disc(g, x, y, r, c);
+    },
+  },
+  {
+    name: 'Rẻ quạt Deco', size: 0.6,
+    draw(g) {
+      fill(g, '#1f2b33');
+      for (let r = 3; r >= -1; r--)
+        for (let c = -1; c <= 2; c++) {
+          const x = c * (S / 2) + (((r + 4) % 2) * S) / 4;
+          for (const [q, col] of [[62, '#c9a35a'], [57, '#1f2b33'], [44, '#c9a35a'], [40, '#1f2b33'], [24, '#c9a35a']] as const) disc(g, x + S / 4, r * (S / 4) + S / 4, q, col);
+        }
+    },
+  },
+  { name: 'Gỗ sơn trắng', size: 1.2, draw: (g) => planks(g, 17, ['#ece7dc', '#e4ddd0', '#f1ede4', '#e8e1d5'], '#bdb3a2') },
 ];
 
-export function floorCanvas(index: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = S;
-  FLOORS[index]!.draw(canvas.getContext('2d', { willReadFrequently: true })!, S);
-  return canvas;
-}
-
-/** All patterns in one texture, so one draw call can show a half-laid floor. */
-export function makeFloorArray(): THREE.DataArrayTexture {
-  const data = new Uint8Array(S * S * 4 * FLOORS.length);
-  FLOORS.forEach((_, i) => data.set(floorCanvas(i).getContext('2d')!.getImageData(0, 0, S, S).data, i * S * S * 4));
-  const t = new THREE.DataArrayTexture(data, S, S, FLOORS.length);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
-}
+export const floorCanvas = (index: number) => patternCanvas(FLOORS[index]!);
+export const makeFloorArray = () => patternArray(FLOORS);

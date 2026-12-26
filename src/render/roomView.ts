@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SHUTTER } from '../core/items';
 import type { LevelDef, Surface } from '../core/room';
 import { SurfaceView } from './surfaceView';
 import { makeGrain } from './textures';
 import { makeFloorArray } from './floors';
+import { makePaperArray } from './papers';
 
 const WALL = 0.14;
 
@@ -14,6 +16,7 @@ export class RoomView {
   private readonly walls: { surface: Surface; group: THREE.Group }[] = [];
   private readonly grain = makeGrain();
   private readonly floors = makeFloorArray();
+  private readonly papers = makePaperArray();
   private readonly owned: (THREE.BufferGeometry | THREE.Material)[] = [];
 
   constructor(level: LevelDef, surfaces: readonly Surface[]) {
@@ -32,7 +35,7 @@ export class RoomView {
 
     const groups = new Map<string, THREE.Group>();
     for (const s of surfaces) {
-      const view = new SurfaceView(s, this.grain, this.floors, level.wall === 'brick');
+      const view = new SurfaceView(s, this.grain, this.floors, this.papers, level.wall === 'brick');
       this.views.push(view);
       if (s.kind === 'floor') {
         this.group.add(view.mesh);
@@ -51,13 +54,36 @@ export class RoomView {
         );
         g.add(slabWall, this.skirting(s, skirting));
         if (level.pipes) g.add(this.pipes(s, pipe));
+        if (level.cornice) g.add(this.boxes(s, wood, [[s.width, 0.05, 0.07, s.width / 2, s.height - 0.025], [s.width, 0.07, 0.035, s.width / 2, s.height - 0.085]]));
+        if (level.beams) g.add(this.boxes(s, wood, [[s.width, 0.14, 0.05, s.width / 2, s.height - 0.07], [0.09, s.height, 0.045, 0.045, s.height / 2], [0.09, s.height, 0.045, s.width - 0.045, s.height / 2]]));
       }
       g.add(view.mesh);
       if (s.kind === 'glass') {
         const w = level.windows[Number(s.id.slice('glass'.length))]!;
         g.add(this.windowFrame(s, view.mesh, wood, sky, w.cols, w.rows, level.style === 'hanoi' ? 0.07 : 0.045));
+        if (level.shutters) g.add(this.shutters(surfaces.find((q) => q.id === s.parent)!, w, skirting));
       }
     }
+  }
+
+  /** Boxes on a wall, merged into one draw call: width, height, depth, then centre along and up the wall. */
+  private boxes(s: Surface, material: THREE.Material, list: [w: number, h: number, d: number, x: number, y: number][]): THREE.Mesh {
+    const parts = list.map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x - s.width / 2, y, d / 2));
+    const mesh = new THREE.Mesh(this.own(mergeGeometries(parts)), material);
+    parts.forEach((p) => p.dispose());
+    mesh.castShadow = mesh.receiveShadow = true;
+    return this.onWall(s, mesh, 0, 0);
+  }
+
+  private shutters(s: Surface, w: LevelDef['windows'][number], material: THREE.Material): THREE.Mesh {
+    const list: [number, number, number, number, number][] = [];
+    for (const x of [w.x - SHUTTER / 2 - 0.06, w.x + w.w + SHUTTER / 2 + 0.06]) {
+      const wide = SHUTTER - 0.02;
+      for (const side of [-1, 1]) list.push([0.04, w.h, 0.035, x + side * (wide / 2 - 0.02), w.y + w.h / 2]);
+      const slats = Math.round(w.h / 0.09);
+      for (let i = 0; i < slats; i++) list.push([wide - 0.06, 0.06, i === 0 || i === slats - 1 ? 0.035 : 0.022, x, w.y + ((i + 0.5) * w.h) / slats]);
+    }
+    return this.boxes(s, material, list);
   }
 
   private onWall(s: Surface, mesh: THREE.Mesh, y: number, out: number): THREE.Mesh {
@@ -130,6 +156,7 @@ export class RoomView {
     this.owned.forEach((o) => o.dispose());
     this.grain.dispose();
     this.floors.dispose();
+    this.papers.dispose();
     this.group.removeFromParent();
   }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MASK_SIZE } from '../core/surfaceMask';
 import type { Surface } from '../core/room';
 import { FLOORS } from './floors';
+import { PAPERS } from './papers';
 
 const PARS = /* glsl */ `
 uniform sampler2D uMask;
@@ -16,6 +17,14 @@ uniform float uGlass;
 #ifdef FLOOR
 uniform sampler2DArray uFloors;
 uniform float uScale[FLOOR];
+#endif
+#ifdef PAPER
+uniform sampler2DArray uPapers;
+uniform float uPaperScale[PAPER];
+vec3 paperAt(int i, vec2 metres) {
+  float k = uPaperScale[i];
+  return textureGrad(uPapers, vec3(metres * k, float(i)), dFdx(metres) * k, dFdy(metres) * k).rgb;
+}
 #endif
 varying vec2 vSurf;
 float gWet;
@@ -35,7 +44,13 @@ float perMetre = uScale[layer];
 vec3 surf = textureGrad(uFloors, vec3(metres * perMetre, float(layer)), dFdx(metres) * perMetre, dFdy(metres) * perMetre).rgb;
 paintEdge = 0.0;
 #else
-vec3 surf = mix(texture2D(uBase, vSurf).rgb, uPaint, paintEdge);
+vec3 surf = texture2D(uBase, vSurf).rgb;
+#ifdef PAPER
+int sheet = int(texelFetch(uBase, ivec2(vSurf * vec2(textureSize(uBase, 0))), 0).a * 255.0 + 0.5);
+bool papered = sheet < PAPER;
+if (papered) surf = paperAt(sheet, metres);
+#endif
+surf = mix(surf, uPaint, paintEdge);
 #endif
 #ifdef BRICK
 vec2 course = metres / vec2(0.26, 0.085);
@@ -45,14 +60,28 @@ vec2 edge = min(cell, 1.0 - cell) * vec2(0.26, 0.085);
 float blur = fwidth(metres.x) + fwidth(metres.y);
 float mortar = (1.0 - smoothstep(0.004, 0.012 + blur * 0.5, min(edge.x, edge.y))) * clamp(1.4 - blur * 18.0, 0.0, 1.0);
 float tone = fract(sin(dot(floor(course), vec2(12.9898, 78.233))) * 43758.5453);
-surf *= mix(1.0, 0.68, mortar) * (0.88 + 0.2 * tone);
+#ifndef PAPER
+const bool papered = false;
+#endif
+surf *= mix(1.0, papered && paintEdge < 0.5 ? 0.94 : 0.68, mortar) * (0.88 + 0.2 * tone);
 #endif
 gWet = m.b;
 surf *= 1.0 - 0.10 * gWet * paintEdge;
 float dirt = smoothstep(0.06, 0.95, m.r + (grain - 0.5) * 0.5 * smoothstep(0.0, 0.3, m.r));
 vec3 grime = mix(vec3(0.20, 0.145, 0.09), vec3(0.27, 0.205, 0.13), fine);
+float grimeAmount = 0.9;
+#if defined(PAPER) && defined(OLD_PAPER)
+float old = smoothstep(0.35, 0.5, m.a + (grain - 0.5) * 0.3 * step(0.02, m.a));
+surf = mix(surf, vec3(0.86, 0.82, 0.72), smoothstep(0.2, 0.35, m.a + (grain - 0.5) * 0.3 * step(0.02, m.a)));
+surf = mix(surf, paperAt(0, metres), old);
+grimeAmount = mix(0.9, 0.3, old);
+#endif
 diffuseColor.rgb *= surf;
-diffuseColor.rgb = mix(diffuseColor.rgb, grime, dirt * 0.9);
+diffuseColor.rgb = mix(diffuseColor.rgb, grime, dirt * grimeAmount);
+#ifdef CRACKS
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.72, 0.62), smoothstep(0.08, 0.3, m.a));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.05, 0.04), smoothstep(0.4, 0.62, m.a + (fine - 0.5) * 0.3 * step(0.05, m.a)));
+#endif
 diffuseColor.a = mix(1.0, 0.10 + dirt * 0.85, uGlass);
 `;
 
@@ -60,8 +89,12 @@ const GLOW = /* glsl */ `
 #ifdef FLOOR
 float todo = mix(smoothstep(0.1, 0.3, m.r), 1.0 - tileInfo.g, uHintPaint);
 #else
-float todo = mix(smoothstep(0.1, 0.3, m.r), 1.0 - smoothstep(0.5, 0.7, m.g), uHintPaint);
+float todo = uHintPaint < 0.5 ? smoothstep(0.1, 0.3, m.r) : 1.0 - smoothstep(0.5, 0.7, m.g);
+#ifdef PAPER
+if (uHintPaint > 0.5 && papered) todo = 0.0;
 #endif
+#endif
+if (uHintPaint > 1.5) todo = smoothstep(0.1, 0.3, m.a);
 totalEmissiveRadiance += vec3(1.0, 0.62, 0.15) * todo * uHint * 0.7;
 float band = abs((vSurf.x + vSurf.y) * 0.5 - uShine);
 totalEmissiveRadiance += vec3(1.0, 0.95, 0.8) * smoothstep(0.12, 0.0, band) * 0.55;
@@ -76,7 +109,7 @@ export class SurfaceView {
   private baseVersion = -1;
   private readonly uniforms;
 
-  constructor(readonly surface: Surface, grain: THREE.Texture, floors: THREE.DataArrayTexture, brick: boolean) {
+  constructor(readonly surface: Surface, grain: THREE.Texture, floors: THREE.DataArrayTexture, papers: THREE.DataArrayTexture, brick: boolean) {
     const { mask, width, height } = surface;
     this.maskTex = dataTexture(mask.data);
     this.baseTex = dataTexture(mask.base);
@@ -94,10 +127,12 @@ export class SurfaceView {
       uHintPaint: { value: 0 },
       uFloors: { value: floors },
       uScale: { value: FLOORS.map((f) => 1 / f.size) },
+      uPapers: { value: papers },
+      uPaperScale: { value: PAPERS.map((p) => 1 / p.size) },
       uGlass: { value: surface.kind === 'glass' ? 1 : 0 },
     };
     const material = new THREE.MeshStandardMaterial({ roughness: 0.85, transparent: surface.kind === 'glass' });
-    material.defines = { ...material.defines, ...(isFloor && { FLOOR: FLOORS.length }), ...(brick && surface.kind === 'wall' && { BRICK: 1 }) };
+    material.defines = { ...material.defines, ...(isFloor && { FLOOR: FLOORS.length }), ...(surface.kind === 'wall' && { PAPER: PAPERS.length, ...(brick && { BRICK: 1 }), ...(surface.damage === 'paper' && { OLD_PAPER: 1 }), ...(surface.damage === 'cracks' && { CRACKS: 1 }) }) };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -141,9 +176,9 @@ export class SurfaceView {
     this.uniforms.uShine.value = t;
   }
 
-  setHint(amount: number, forPaint: boolean): void {
+  setHint(amount: number, what: 'dirt' | 'cover' | 'damage'): void {
     this.uniforms.uHint.value = amount;
-    this.uniforms.uHintPaint.value = forPaint ? 1 : 0;
+    this.uniforms.uHintPaint.value = what === 'dirt' ? 0 : what === 'cover' ? 1 : 2;
   }
 
   dispose(): void {

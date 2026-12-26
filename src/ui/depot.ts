@@ -10,7 +10,7 @@ export class Depot {
   private readonly tabs = new Map<string, HTMLButtonElement>();
   private readonly thumbs = new Map<string, string>();
 
-  constructor(private readonly defs: readonly ItemDef[], private style: string, private readonly take: (id: string) => void) {
+  constructor(private readonly defs: readonly ItemDef[], private style: string, private readonly take: (id: string) => void, private readonly hearts: () => number) {
     this.root.hidden = true;
     const tabs = el('div', 'depot-tabs', '', this.root);
     for (const [id, name] of Object.entries(STYLE_NAMES)) {
@@ -18,7 +18,7 @@ export class Depot {
       b.onclick = () => this.show(id);
       this.tabs.set(id, b);
     }
-    const close = el('button', 'chip', 'Đóng', tabs);
+    const close = el('button', 'chip close', 'Đóng', tabs);
     close.onclick = () => (this.root.hidden = true);
     this.list = el('div', 'depot-list', '', this.root);
   }
@@ -39,10 +39,13 @@ export class Depot {
     for (const d of defs) {
       const b = el('button', 'depot-item', '', this.list);
       const img = el('img', '', '', b);
+      const locked = (d.hearts ?? 0) > this.hearts();
+      b.disabled = locked;
+      b.classList.toggle('locked', locked);
       img.src = this.thumbs.get(d.id)!;
       img.alt = '';
       img.draggable = false;
-      el('span', '', d.name, b);
+      el('span', '', locked ? `Cần ${d.hearts} ❤️` : d.name, b);
       b.onclick = () => this.take(d.id);
     }
   }

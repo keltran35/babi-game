@@ -47,6 +47,8 @@ export const box = (page: Page, id: string) =>
 export async function deliver(page: Page, toBoxes = true) {
   await page.evaluate(() => {
     for (const s of (window as unknown as W).__game.surfaces) {
+      s.mask.settle(3, 255);
+      s.repairDone = true;
       s.mask.settle(0, 255);
       s.cleanDone = true;
       (window as unknown as { __save: { mark(id: string): void } }).__save.mark(s.id);

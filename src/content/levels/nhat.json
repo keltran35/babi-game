@@ -1,0 +1,149 @@
+{
+  "id": "nhat",
+  "name": "Trà thất nhỏ",
+  "style": "japanese",
+  "blurb": "Chiếu tatami, trà và sự tĩnh lặng",
+  "seed": 794,
+  "room": {
+    "width": 5,
+    "depth": 4.4,
+    "height": 2.6
+  },
+  "wallColor": "#d9cfb4",
+  "wall": "plaster",
+  "skirting": "#5d3a28",
+  "frame": "#5d3a28",
+  "slab": "#7a5a3c",
+  "beams": true,
+  "damage": {
+    "north": "cracks",
+    "west": "paper",
+    "east": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 2.6,
+      "y": 0.5,
+      "w": 1.9,
+      "h": 1.5,
+      "cols": 4,
+      "rows": 3
+    },
+    {
+      "wall": "west",
+      "x": 1.2,
+      "y": 0.9,
+      "w": 1.4,
+      "h": 0.9,
+      "cols": 4,
+      "rows": 2
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    10,
+    3,
+    15,
+    5
+  ],
+  "papers": [
+    6,
+    7,
+    8,
+    9
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#efe8d4",
+    "#8a9a78",
+    "#c9b48a",
+    "#5f7f95",
+    "#b9705c",
+    "#3a3d42"
+  ],
+  "look": {
+    "background": "#ebe7da",
+    "sun": "#fff2da",
+    "sunPower": 2.7,
+    "ground": "#cbc2ab"
+  },
+  "trash": 18,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.2,
+      "y": 0.6,
+      "items": [
+        "j-tatami",
+        "j-futon",
+        "j-shelf",
+        "j-tansu"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn trà",
+      "x": 2.5,
+      "y": 0.6,
+      "items": [
+        "j-chabudai",
+        "j-zaisu",
+        "j-zaisu",
+        "j-andon",
+        "m-cushion",
+        "m-lamp"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.8,
+      "y": 0.6,
+      "items": [
+        "j-scroll",
+        "j-uchiwa",
+        "j-uchiwa"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Sách",
+      "x": 4.4,
+      "y": 1.9,
+      "items": [
+        "book1",
+        "book3",
+        "book6",
+        "book2",
+        "book4",
+        "book5",
+        "book3",
+        "book1"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Đồ quý",
+      "x": 0.6,
+      "y": 1.9,
+      "items": [
+        "j-bonsai",
+        "j-tetsubin",
+        "j-daruma",
+        "j-neko",
+        "m-tea",
+        "m-bowl",
+        "j-bonsai",
+        "candle",
+        "vase",
+        "m-stones"
+      ]
+    }
+  ]
+}

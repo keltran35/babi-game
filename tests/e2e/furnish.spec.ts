@@ -20,9 +20,13 @@ test('unpack, arrange, turn, undo, and find it all again after a reload', async 
   await expect(page.getByRole('status')).toContainText('Kéo từ thùng');
 
   await drag(page, [await box(page, 'a'), [2.5, 2, 0]]); // rug
+  await still(page); // a piece still on its way would be picked instead of the box
   await drag(page, [await box(page, 'a'), [0.8, 2.9, 0]]); // bed
+  await still(page);
   await drag(page, [await box(page, 'a'), [3.6, 3.6, 0]]); // desk
+  await still(page);
   await drag(page, [await box(page, 'c'), [3.6, 3.65, 0.75]]); // fan, onto the desk
+  await still(page);
   await drag(page, [await box(page, 'b'), [2, 3.8, 0]]); // shelf
   let now = await placed(page);
   expect(now.map((p) => p.item)).toEqual(['rug', 'bed', 'desk', 'fan', 'shelf']);
@@ -66,6 +70,11 @@ test('unpack, arrange, turn, undo, and find it all again after a reload', async 
 });
 
 test('undo restores dirt and litter; two-finger tap works', async ({ page }) => {
+  await page.evaluate(() => {
+    const s = (window as unknown as W).__game.surfaces.find((x) => x.id === 'north')!;
+    s.mask.settle(3, 255);
+    s.repairDone = true;
+  });
   await page.getByRole('button', { name: 'Lau', exact: true }).click();
   const clean = () => page.evaluate(() => (window as unknown as W).__game.surfaces.find((s) => s.id === 'north')!.mask.cleanProgress());
   await drag(page, [[0.5, 4, 1], [1.5, 4, 1], [0.5, 4, 1.3]]);

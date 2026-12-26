@@ -141,5 +141,15 @@
         "mug"
       ]
     }
-  ]
+  ],
+  "papers": [
+    2,
+    7,
+    10,
+    4
+  ],
+  "damage": {
+    "north": "cracks",
+    "east": "cracks"
+  }
 }

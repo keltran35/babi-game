@@ -1,0 +1,150 @@
+{
+  "id": "bacau",
+  "name": "Căn hộ Bắc Âu",
+  "style": "nordic",
+  "blurb": "Gỗ sáng, nỉ xám và nắng dịu",
+  "seed": 1958,
+  "room": {
+    "width": 6.2,
+    "depth": 4.8,
+    "height": 2.8
+  },
+  "wallColor": "#d5d6d0",
+  "wall": "plaster",
+  "skirting": "#f0ece2",
+  "frame": "#efe9dc",
+  "slab": "#c9b48e",
+  "damage": {
+    "west": "paper",
+    "north": "paper"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 0.8,
+      "y": 0.8,
+      "w": 1.7,
+      "h": 1.5,
+      "cols": 2,
+      "rows": 1
+    },
+    {
+      "wall": "north",
+      "x": 3.9,
+      "y": 0.8,
+      "w": 1.5,
+      "h": 1.5,
+      "cols": 2,
+      "rows": 1
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    15,
+    3,
+    8,
+    6
+  ],
+  "papers": [
+    9,
+    3,
+    2,
+    8
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#f2efe6",
+    "#a9bcc0",
+    "#e5a93a",
+    "#6d8288",
+    "#dcc7a6",
+    "#8f5f58"
+  ],
+  "look": {
+    "background": "#e8ebea",
+    "sun": "#fff6e6",
+    "sunPower": 2.6,
+    "ground": "#c2c6c4"
+  },
+  "trash": 24,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.2,
+      "y": 0.6,
+      "items": [
+        "s-rug",
+        "s-sofa",
+        "s-bed",
+        "s-sideboard"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.5,
+      "y": 0.6,
+      "items": [
+        "s-shelf",
+        "s-table",
+        "s-chair",
+        "s-chair",
+        "s-arclamp",
+        "s-monstera"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.8,
+      "y": 0.6,
+      "items": [
+        "s-clock",
+        "s-prints",
+        "s-wreath",
+        "frame"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Sách",
+      "x": 5.1,
+      "y": 0.6,
+      "items": [
+        "book2",
+        "book4",
+        "book1",
+        "book3",
+        "book5",
+        "book6",
+        "book2",
+        "book1",
+        "book4",
+        "magazines"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Decor",
+      "x": 5.6,
+      "y": 1.9,
+      "items": [
+        "s-candles",
+        "s-horse",
+        "s-mugs",
+        "succulent",
+        "candle",
+        "vase",
+        "mug",
+        "s-mugs",
+        "s-horse",
+        "globe"
+      ]
+    }
+  ]
+}

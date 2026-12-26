@@ -144,3 +144,37 @@ it('laying the rest keeps finished squares and fills every gap', () => {
   expect(m.layProgress()).toBe(1);
   expect([m.base[0], m.base[255 * 4], m.base[255 * 4 + 1]]).toEqual([3, 5, 255]);
 });
+
+describe('walls', () => {
+  it.each(['paper', 'cracks'] as const)('%s is repaired only where the tool goes, never behind a window', (kind) => {
+    const m = new SurfaceMask(4, 2, [0, 0, 0]);
+    m.exclude(1, 0, 1, 2);
+    m.breakUp(kind, 5);
+    expect(m.repairProgress()).toBe(0);
+    m.stamp(Channel.Damage, stamp({ x: 3.5, y: 1, rx: 0.5, ry: 2 }));
+    expect(m.repairProgress()).toBeGreaterThan(0.05);
+    expect(m.repairProgress()).toBeLessThan(0.7);
+    m.settle(Channel.Damage, 255);
+    expect(m.repairProgress()).toBe(1);
+  });
+
+  it('wallpaper counts as covering, survives paint finishing next to it, and can be painted over', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.hang(0, 1, 4);
+    expect([m.paintProgress(), m.paperShare()]).toEqual([0.5, 0.5]);
+    m.stamp(Channel.Paint, stamp({ x: 1.6, rx: 0.35, ry: 3 }));
+    m.settle(Channel.Paint, 255);
+    expect(m.paintProgress()).toBe(1);
+    expect(m.paperShare()).toBeCloseTo(0.5, 1);
+    m.stamp(Channel.Paint, stamp({ x: 0.5, rx: 0.8, ry: 3 }));
+    expect(m.paperShare()).toBeLessThan(0.1);
+    m.bakePaint([200, 0, 0]);
+    expect(m.paintProgress()).toBeLessThan(0.1);
+    m.hangRest(2);
+    expect(m.paintProgress()).toBe(1);
+    const again = new SurfaceMask(2, 2, [0, 0, 0]);
+    const c = m.capture();
+    again.restore(c.mask, c.base);
+    expect(again.paperShare()).toBe(m.paperShare());
+  });
+});

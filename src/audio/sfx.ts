@@ -1,3 +1,5 @@
+import type { BrushId } from '../core/brush';
+
 /** Small synthesised sounds: no files to download. Safari only allows audio after a tap, hence unlock(). */
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -37,12 +39,12 @@ export class Sfx {
   }
 
   /** Continuous rubbing/rolling noise; `speed` in m/s, 0 = silent. */
-  stroke(tool: 'clean' | 'paint', speed: number, press: number): void {
+  stroke(tool: BrushId, speed: number, press: number): void {
     if (!this.ctx || !this.rub) return;
     const v = Math.min(1, speed / 2.5);
     const t = this.ctx.currentTime;
-    this.rub.filter.Q.value = tool === 'clean' ? 1.4 : 0.7;
-    this.rub.filter.frequency.setTargetAtTime(tool === 'clean' ? 1100 + v * 1500 : 380 + v * 420, t, 0.04);
+    this.rub.filter.Q.value = tool === 'paint' ? 0.7 : tool === 'clean' ? 1.4 : 2.4;
+    this.rub.filter.frequency.setTargetAtTime(tool === 'clean' ? 1100 + v * 1500 : tool === 'repair' ? 2300 + v * 1700 : 380 + v * 420, t, 0.04);
     this.rub.gain.gain.setTargetAtTime(this.muted ? 0 : v * (0.05 + 0.12 * press), t, 0.04);
   }
 
@@ -50,6 +52,12 @@ export class Sfx {
   chime(): void {
     if (!this.ctx || this.muted) return;
     [523.25, 659.25, 783.99].forEach((f, i) => this.note(f, i * 0.09, 0.5, 0.12));
+  }
+
+  /** A wish came true. */
+  heart(): void {
+    if (!this.ctx || this.muted) return;
+    [659.25, 880, 1108.73, 1318.5].forEach((f, i) => this.note(f, i * 0.07, 0.45, 0.1));
   }
 
   tap(): void {

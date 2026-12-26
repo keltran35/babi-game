@@ -1,6 +1,8 @@
 import { Channel, type Stamp } from './surfaceMask';
 import type { Surface } from './room';
 
+export type BrushId = 'clean' | 'paint' | 'repair';
+
 export interface BrushTuning {
   radius: number; // metres
   strength: number;
@@ -8,8 +10,9 @@ export interface BrushTuning {
   pressureGamma: number; // < 1 makes light pressure count for more
 }
 
-export const DEFAULT_TUNING: Record<'clean' | 'paint', BrushTuning> = {
+export const DEFAULT_TUNING: Record<BrushId, BrushTuning> = {
   clean: { radius: 0.2, strength: 0.22, softness: 0.55, pressureGamma: 0.6 },
+  repair: { radius: 0.17, strength: 0.55, softness: 0.12, pressureGamma: 0.6 },
   paint: { radius: 0.22, strength: 0.3, softness: 0.3, pressureGamma: 0.6 },
 };
 
@@ -29,12 +32,12 @@ export interface BrushShape {
  * Turns pen state into a brush footprint. `press` is the output of pressureCurve; `altitude` is the pen's
  * angle from the screen in radians (π/2 = upright).
  */
-export function brushShape(tool: 'clean' | 'paint', t: BrushTuning, press: number, altitude: number): BrushShape {
+export function brushShape(tool: BrushId, t: BrushTuning, press: number, altitude: number): BrushShape {
   const lean = Math.min(1, Math.max(0, (Math.PI / 2 - altitude - 0.35) / 0.8));
   const r = t.radius * (0.7 + 0.5 * press) * (1 + 0.45 * lean);
   const strength = Math.min(1, t.strength * (0.45 + 0.95 * press));
-  // The roller is a wide bar, the cloth a slightly oblong pad.
-  return tool === 'paint' ? { rx: r, ry: t.radius * 0.38, strength } : { rx: r, ry: r * 0.78, strength };
+  // Roller and scraper are wide bars, the cloth a slightly oblong pad.
+  return tool !== 'clean' ? { rx: r, ry: t.radius * 0.38, strength } : { rx: r, ry: r * 0.78, strength };
 }
 
 /** Lays evenly spaced stamps along the pen's path so fast strokes stay unbroken. */

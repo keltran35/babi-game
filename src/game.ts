@@ -1,6 +1,8 @@
 import { Channel } from './core/surfaceMask';
 import { buildSurfaces, type LevelDef, type Surface } from './core/room';
 import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
+import { makeWishes, type Wish } from './core/wishes';
+import { STYLE_NAMES, wishCount } from './content/levels';
 import { History } from './core/history';
 import { SCHEMA_VERSION, captureSurface, restoreSurface, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
 import { PointerRouter } from './input/router';
@@ -12,7 +14,7 @@ import { ToolView } from './render/toolView';
 import { ItemsView } from './render/itemsView';
 import { Aimer } from './tools/aimer';
 import { HandTool } from './tools/handTool';
-import { LayTool, type LayRefusal } from './tools/layTool';
+import { LayTool, type LayMode, type LayRefusal } from './tools/layTool';
 import { StrokeTool, type BrushId, type BrushPose, type Refusal } from './tools/strokeTool';
 import { Sfx } from './audio/sfx';
 
@@ -20,11 +22,11 @@ const FINISH_AT = 0.95;
 const DRY_EVERY = 1 / 20;
 const HINT_SECONDS = 2.4;
 
-export type ToolId = 'hand' | BrushId | 'tile';
-export type Step = 'trash' | 'clean' | 'paint' | 'floor' | 'furnish' | 'done';
+export type ToolId = 'hand' | BrushId | 'tile' | 'paper';
+export type Step = 'trash' | 'repair' | 'clean' | 'paint' | 'floor' | 'furnish' | 'done';
 export type Notice = Refusal | LayRefusal | 'no-room' | 'pull-from-box';
-const STEPS: readonly Step[] = ['trash', 'clean', 'paint', 'floor', 'furnish', 'done'];
-export const STEP_TOOL: Record<Step, ToolId> = { trash: 'hand', clean: 'clean', paint: 'paint', floor: 'tile', furnish: 'hand', done: 'hand' };
+const STEPS: readonly Step[] = ['trash', 'repair', 'clean', 'paint', 'floor', 'furnish', 'done'];
+export const STEP_TOOL: Record<Step, ToolId> = { trash: 'hand', repair: 'repair', clean: 'clean', paint: 'paint', floor: 'tile', furnish: 'hand', done: 'hand' };
 
 export type Progress = Record<Exclude<Step, 'done'>, number>;
 
@@ -35,9 +37,10 @@ export interface GameEvents {
   step(step: Step): void;
   notice(what: Notice): void;
   unpacked(name: string): void;
+  wish(wish: Wish): void;
   penDetected(): void;
   /** Undo availability or selection changed. */
-  actions(a: { undo: boolean; redo: boolean; rotate: boolean; store: boolean; depot: boolean }): void;
+  actions(a: { undo: boolean; redo: boolean; rotate: boolean; store: boolean; dye: boolean; depot: boolean }): void;
   /** Something worth saving changed; no id = items only. */
   dirty(surfaceId?: string): void;
 }
@@ -58,6 +61,9 @@ export class Game {
   readonly hand: HandTool;
   readonly layer: LayTool;
   readonly sfx = new Sfx();
+  readonly wishes: readonly Wish[];
+  /** Ids of wishes that came true. */
+  readonly granted = new Set<string>();
   tool: ToolId = 'hand';
   /** Milliseconds of input + mask work in the last frame that had any. */
   inputMs = 0;
@@ -71,6 +77,8 @@ export class Game {
   private readonly shines = new Map<Surface, number>();
   /** Which tool owns the gesture in progress. */
   private gesture: 'hand' | 'brush' | 'tile' | null = null;
+  /** Item whose latest colour change is still the newest undo step. */
+  private dyeing: string | null = null;
   private thumb: string | null = null;
   private strokeBefore: SurfaceSave | null = null;
   private step: Step;
@@ -82,6 +90,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, catalog: readonly ItemDef[], saved: SaveData | null, private readonly on: GameEvents) {
     this.surfaces = buildSurfaces(level);
     this.items = new RoomItems(level, this.surfaces, catalog);
+    this.wishes = makeWishes(level, catalog, wishCount(level), STYLE_NAMES);
     if (saved) this.load(saved);
     this.step = this.currentStep();
     this.tool = STEP_TOOL[this.step];
@@ -95,7 +104,7 @@ export class Game {
     const aimer = new Aimer(this.surfaces, this.stage.camera, canvas);
     this.brush = new StrokeTool(aimer);
     this.brush.color = level.paints[0]!;
-    if (this.tool === 'clean' || this.tool === 'paint') this.brush.tool = this.tool;
+    if (this.tool === 'clean' || this.tool === 'paint' || this.tool === 'repair') this.brush.tool = this.tool;
     this.brush.floorBlocked = () => this.items.trash.length > 0;
     this.brush.onBegin = (s) => (this.strokeBefore = captureSurface(s));
     const refuse = (why: Notice) => {
@@ -104,7 +113,8 @@ export class Game {
     };
     this.brush.onRefused = refuse;
     this.layer = new LayTool(aimer);
-    this.layer.pattern = level.floors[0]!;
+    this.layer.pattern.tile = level.floors[0]!;
+    this.layer.pattern.paper = level.papers[0]!;
     this.layer.onBegin = (s) => (this.strokeBefore = captureSurface(s));
     this.layer.onRefused = refuse;
     this.layer.onLaid = () => this.sfx.click();
@@ -128,14 +138,14 @@ export class Game {
     this.router = new PointerRouter({
       strokeStart: (p) =>
         timed(() => {
-          this.gesture = this.tool === 'hand' || this.tool === 'tile' ? this.tool : 'brush';
+          this.gesture = this.tool === 'hand' ? 'hand' : this.tool === 'tile' || this.tool === 'paper' ? 'tile' : 'brush';
           if (this.gesture === 'hand') this.hand.start(p);
           else if (this.gesture === 'tile') this.layer.start(p);
           else this.brush.start(p);
         }),
       strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand : this.gesture === 'tile' ? this.layer : this.brush).move(p)),
       strokeEnd: () => this.endGesture(),
-      hover: (p) => this.brush.hover(this.tool === 'hand' || this.tool === 'tile' ? null : p),
+      hover: (p) => this.brush.hover(this.tool === 'hand' || this.tool === 'tile' || this.tool === 'paper' ? null : p),
       camera: (dx, dy, zoom) => this.rig.drag(dx, dy, zoom),
       penDetected: on.penDetected,
       tap: (n) => (n === 2 ? this.undo() : n === 3 && this.redo()),
@@ -153,7 +163,8 @@ export class Game {
 
   setTool(tool: ToolId): void {
     this.tool = tool;
-    if (tool === 'clean' || tool === 'paint') this.brush.tool = tool;
+    if (tool === 'tile' || tool === 'paper') this.layer.mode = tool;
+    if (tool === 'clean' || tool === 'paint' || tool === 'repair') this.brush.tool = tool;
     else if (!this.gesture) this.brush.hover(null);
     if (tool !== 'hand' && !this.hand.busy) this.hand.select(null);
     this.stage.invalidate();
@@ -172,9 +183,26 @@ export class Game {
     this.hand.fetch(item, (wall) => this.room.isWallVisible(wall));
   }
 
-  setFloor(pattern: number): void {
-    this.layer.pattern = pattern;
-    this.setTool('tile');
+  setPattern(mode: LayMode, pattern: number): void {
+    this.layer.pattern[mode] = pattern;
+    this.setTool(mode);
+  }
+
+  /** Recolours the selected piece; trying several colours in a row is one undo step. Null = as delivered. */
+  dye(color: string | null): void {
+    const uid = this.hand.selected;
+    if (!uid || this.gesture) return;
+    const before = this.dyeing === uid ? null : this.items.snapshot();
+    this.items.dye(uid, color);
+    this.hand.select(uid);
+    if (before) {
+      this.commitItems(before);
+      this.dyeing = uid;
+    } else {
+      this.on.dirty();
+      this.checkWishes();
+    }
+    this.stage.invalidate(true);
   }
 
   /** Takes a picture for the room menu; it is stored with the next save. */
@@ -214,7 +242,7 @@ export class Game {
   captureMeta(): MetaSave {
     return {
       schemaVersion: SCHEMA_VERSION, levelId: this.level.id, savedAt: Date.now(),
-      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb,
+      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb, wishes: [...this.granted],
     };
   }
 
@@ -232,6 +260,7 @@ export class Game {
       if (from) restoreSurface(s, from);
     }
     this.thumb = saved.meta.thumb;
+    for (const w of this.wishes) if (saved.meta.wishes.includes(w.id)) this.granted.add(w.id);
     this.items.delivered = saved.meta.delivered;
     this.items.restore(saved.meta.items);
     // Saved between finishing the last wall and the delivery.
@@ -264,11 +293,24 @@ export class Game {
       this.strokeBefore = null;
     }
     this.advance();
+    this.checkWishes();
     this.emitProgress();
     this.emitActions();
   }
 
+  /** Granted wishes stay granted, whatever the player changes later. */
+  private checkWishes(): void {
+    for (const w of this.wishes) {
+      if (this.granted.has(w.id) || !w.met(this)) continue;
+      this.granted.add(w.id);
+      this.sfx.heart();
+      this.on.wish(w);
+      this.on.dirty();
+    }
+  }
+
   private commitSurface(s: Surface, before: SurfaceSave): void {
+    this.dyeing = null;
     let other = before;
     this.history.push(() => {
       this.finishNow(s);
@@ -281,6 +323,7 @@ export class Game {
   }
 
   private commitItems(before: ItemsSnapshot): void {
+    this.dyeing = null;
     let other = before;
     this.history.push(() => {
       const now = this.items.snapshot();
@@ -291,11 +334,13 @@ export class Game {
     });
     this.on.dirty();
     this.advance();
+    this.checkWishes();
     this.emitProgress();
     this.emitActions();
   }
 
   private afterTimeTravel(): void {
+    this.dyeing = null;
     // Going back is not news; only announce steps the player reaches by playing.
     this.step = this.currentStep();
     this.updateVisibility();
@@ -307,6 +352,7 @@ export class Game {
 
   private currentStep(): Step {
     if (this.items.trash.length > 0) return 'trash';
+    if (this.surfaces.some((s) => !s.repairDone)) return 'repair';
     if (this.surfaces.some((s) => !s.cleanDone)) return 'clean';
     if (!this.items.delivered && this.surfaces.some((s) => s.kind === 'wall' && !s.paintDone)) return 'paint';
     if (!this.items.delivered && this.level.mustLayFloor && !this.floor.paintDone) return 'floor';
@@ -386,18 +432,24 @@ export class Game {
     if (this.hintLeft > 0) {
       this.hintLeft = Math.max(0, this.hintLeft - dt);
       const glow = this.hintLeft > 0 ? 0.5 - 0.5 * Math.cos((HINT_SECONDS - this.hintLeft) * 5.236) : 0;
-      const painting = this.tool === 'paint';
-      const laying = this.tool === 'tile';
+      const { tool } = this;
       for (const v of this.room.views) {
-        const relevant = laying ? v.surface.kind === 'floor' && !v.surface.paintDone : painting ? v.surface.kind === 'wall' && !v.surface.paintDone : !v.surface.cleanDone;
-        v.setHint(relevant ? glow : 0, painting || laying);
+        const s = v.surface;
+        const covering = tool === 'paint' || tool === 'paper' || tool === 'tile';
+        const relevant = covering ? s.kind === (tool === 'tile' ? 'floor' : 'wall') && !s.paintDone : tool === 'repair' ? !s.repairDone : !s.cleanDone;
+        v.setHint(relevant ? glow : 0, covering ? 'cover' : tool === 'repair' ? 'damage' : 'dirt');
       }
       this.stage.invalidate();
     }
   }
 
   private checkDone(s: Surface): void {
-    if (!s.cleanDone && s.mask.cleanProgress() >= FINISH_AT) {
+    if (!s.repairDone) {
+      if (s.mask.repairProgress() < FINISH_AT) return;
+      s.repairDone = true;
+      this.celebrate(s, Channel.Damage);
+      this.on.surfaceDone('repair', s);
+    } else if (!s.cleanDone && s.mask.cleanProgress() >= FINISH_AT) {
       s.cleanDone = true;
       this.celebrate(s, Channel.Dirt);
       this.on.surfaceDone('clean', s);
@@ -417,6 +469,7 @@ export class Game {
   /** Completes a running auto-finish at once, so undo sees a stable state. */
   private finishNow(s: Surface): void {
     for (let i = this.finishing.length - 1; i >= 0; i--) if (this.finishing[i]!.surface === s) this.finishing.splice(i, 1);
+    if (s.repairDone) s.mask.settle(Channel.Damage, 255);
     if (s.cleanDone) s.mask.settle(Channel.Dirt, 255);
     if (s.paintDone) s.mask.settle(Channel.Paint, 255);
   }
@@ -442,7 +495,7 @@ export class Game {
 
   private overall(): number {
     const p = this.measure();
-    return p.trash * 0.1 + p.clean * 0.25 + p.paint * 0.25 + p.floor * 0.1 + p.furnish * 0.3;
+    return p.trash * 0.1 + p.repair * 0.1 + p.clean * 0.2 + p.paint * 0.2 + p.floor * 0.1 + p.furnish * 0.3;
   }
 
   private emitProgress(): void {
@@ -450,6 +503,8 @@ export class Game {
   }
 
   private measure(): Progress {
+    const damaged = this.surfaces.filter((s) => s.damage);
+    const repair = damaged.reduce((n, s) => n + (s.repairDone ? 1 : s.mask.repairProgress()), 0);
     let clean = 0;
     let cleanArea = 0;
     let paint = 0;
@@ -463,7 +518,7 @@ export class Game {
       paintArea += area;
     }
     return {
-      trash: this.items.trashProgress, clean: clean / cleanArea, paint: paint / paintArea,
+      trash: this.items.trashProgress, repair: damaged.length ? repair / damaged.length : 1, clean: clean / cleanArea, paint: paint / paintArea,
       floor: !this.level.mustLayFloor || this.floor.paintDone ? 1 : this.floor.mask.layProgress(),
       furnish: this.items.unpacked / this.items.total,
     };
@@ -474,7 +529,7 @@ export class Game {
     const done = this.step === 'done';
     this.on.actions({
       undo: this.history.canUndo, redo: this.history.canRedo,
-      rotate: holding && this.hand.canRotate(), store: holding && done, depot: done,
+      rotate: holding && this.hand.canRotate(), store: holding && done, dye: holding, depot: done,
     });
   }
 

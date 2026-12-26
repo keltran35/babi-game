@@ -1,0 +1,151 @@
+{
+  "id": "indochine",
+  "name": "Biệt thự phố cổ",
+  "style": "indochine",
+  "blurb": "Gỗ gụ, mây đan và đèn lồng",
+  "seed": 1925,
+  "room": {
+    "width": 6,
+    "depth": 4.6,
+    "height": 3.2
+  },
+  "wallColor": "#d8c79c",
+  "wall": "plaster",
+  "skirting": "#6e4028",
+  "frame": "#5a3422",
+  "slab": "#5a3422",
+  "cornice": true,
+  "shutters": true,
+  "damage": {
+    "north": "paper",
+    "west": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 0.95,
+      "y": 0.8,
+      "w": 1.1,
+      "h": 1.8,
+      "cols": 2,
+      "rows": 3
+    },
+    {
+      "wall": "north",
+      "x": 3.95,
+      "y": 0.8,
+      "w": 1.1,
+      "h": 1.8,
+      "cols": 2,
+      "rows": 3
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    11,
+    1,
+    0,
+    4
+  ],
+  "papers": [
+    1,
+    7,
+    2,
+    3
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#e9c46a",
+    "#2f6b55",
+    "#f3e6c8",
+    "#b8503a",
+    "#7fa99b",
+    "#6e4028"
+  ],
+  "look": {
+    "background": "#ece0c6",
+    "sun": "#ffe9c8",
+    "sunPower": 2.8,
+    "ground": "#cdbb9c"
+  },
+  "trash": 24,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.2,
+      "y": 0.6,
+      "items": [
+        "n-rug",
+        "n-daybed",
+        "n-shelf",
+        "n-cabinet"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.5,
+      "y": 0.6,
+      "items": [
+        "n-table",
+        "n-chair",
+        "n-chair",
+        "n-lantern",
+        "n-palm",
+        "n-palm"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.8,
+      "y": 0.6,
+      "items": [
+        "n-fan",
+        "n-mirror",
+        "n-fan",
+        "picture"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Sách",
+      "x": 5.1,
+      "y": 0.6,
+      "items": [
+        "book1",
+        "book3",
+        "book2",
+        "book4",
+        "book6",
+        "book5",
+        "book1",
+        "book2",
+        "book4",
+        "magazines"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Trà và gốm",
+      "x": 5.4,
+      "y": 1.9,
+      "items": [
+        "n-vase",
+        "n-kettle",
+        "n-tray",
+        "n-vase",
+        "globe",
+        "candle",
+        "frame",
+        "succulent",
+        "mug"
+      ]
+    }
+  ]
+}

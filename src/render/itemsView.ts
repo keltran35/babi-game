@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TRASH_KINDS, type Placed, type RoomItems, type TrashPiece } from '../core/items';
 import type { Surface } from '../core/room';
-import { bagGeometry, boxGeometry, itemGeometry, trashGeometry } from './models';
+import { bagGeometry, boxGeometry, dyeGeometry, itemGeometry, trashGeometry } from './models';
 
 interface View {
   group: THREE.Group;
@@ -12,6 +12,8 @@ interface View {
   wall: string | null;
   /** Seconds since a bounce began; negative = none. */
   bounce: number;
+  /** Colour the mesh was dyed with; a dyed mesh owns its geometry. */
+  dye: string | undefined;
 }
 
 interface Flight {
@@ -110,6 +112,7 @@ export class ItemsView {
         v.mesh.castShadow = !(def.kind === 'small' && def.h < 0.3) && def.kind !== 'flat';
         this.items.set(p.uid, v);
       }
+      this.recolor(p, v);
       this.target(p, v);
       if (fresh) this.snapTo(v);
       v.mesh.material = p.uid === held && !ok ? this.badMat : this.mat;
@@ -216,6 +219,7 @@ export class ItemsView {
 
   dispose(): void {
     this.geometries.forEach((g) => g.dispose());
+    for (const v of this.items.values()) if (v.dye) v.mesh.geometry.dispose();
     for (const m of [this.pad, this.ringMesh, this.knob]) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -249,6 +253,14 @@ export class ItemsView {
     const at = this.state.stand(p);
     v.pos.copy(this.floorPoint(at.x, at.y, at.height));
     v.quat.setFromAxisAngle(this.v.set(0, 1, 0), at.rot);
+  }
+
+  private recolor(p: Placed, v: View): void {
+    if (v.dye === p.color) return;
+    if (v.dye) v.mesh.geometry.dispose();
+    const plain = this.geometries.get(p.item)!;
+    v.mesh.geometry = p.color ? dyeGeometry(plain, p.color) : plain;
+    v.dye = p.color;
   }
 
   private snapTo(v: View): void {
@@ -337,12 +349,13 @@ export class ItemsView {
     const mesh = this.mesh(key, make);
     group.add(mesh);
     this.group.add(group);
-    return { group, mesh, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wall: null, bounce: -1 };
+    return { group, mesh, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wall: null, bounce: -1, dye: undefined };
   }
 
   private prune(map: Map<string, View>, keep: ReadonlySet<string>): void {
     for (const [id, v] of map)
       if (!keep.has(id)) {
+        if (v.dye) v.mesh.geometry.dispose();
         v.group.removeFromParent();
         map.delete(id);
       }

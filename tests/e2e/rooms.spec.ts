@@ -9,7 +9,7 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
-for (const id of ['attic', 'bauhaus', 'industrial', 'minimal'])
+for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nhat', 'bacau', 'retro', 'diatrunghai', 'artdeco', 'don-1', 'don-2'])
   test(`${id}: from bare floor to finished, inside the frame budget`, async ({ page }, info) => {
     await page.goto(`/?room=${id}&debug`);
     await ready(page);
@@ -52,9 +52,9 @@ for (const id of ['attic', 'bauhaus', 'industrial', 'minimal'])
 
 test('the menu offers every style and remembers progress', async ({ page }, info) => {
   await page.goto('/?debug');
-  await expect(page.locator('.room')).toHaveCount(4);
+  await expect(page.locator('.room')).toHaveCount(13); // ten styles, three open orders
   await page.screenshot({ path: info.outputPath('menu.png') });
-  await page.getByRole('button', { name: /Bauhaus/ }).first().click();
+  await page.locator('.room', { hasText: 'Xưởng Bauhaus' }).click();
   await ready(page);
   expect(await page.evaluate(() => (window as unknown as W).__game.level.id)).toBe('bauhaus');
   await drag(page, [[1, 1, 0], [5, 1.5, 0], [1, 2.2, 0], [5, 3, 0]]);
@@ -70,6 +70,8 @@ test('a mixed colour can be painted, saved and found again', async ({ page }, in
   await ready(page);
   await page.evaluate(() => {
     const s = (window as unknown as W).__game.surfaces.find((x) => x.id === 'north')!;
+    s.mask.settle(3, 255);
+    s.repairDone = true;
     s.mask.settle(0, 255);
     s.cleanDone = true;
   });
@@ -130,9 +132,8 @@ test('an old save is upgraded for good, not only until the next autosave', async
     slot.source = null; // no more autosaves in this visit
     const tx = slot.db.transaction(['meta', 'surfaces'], 'readwrite') as unknown as { objectStore(n: string): { get(k: string): Promise<never>; put(v: unknown, k: string): Promise<void> }; done: Promise<void> };
     const meta = (await tx.objectStore('meta').get('attic')) as { items: { trash: number[]; placed: unknown[] } };
-    const floor = (await tx.objectStore('surfaces').get('attic/floor')) as { base: Uint8Array };
-    floor.base.fill(255);
-    await tx.objectStore('surfaces').put(floor, 'attic/floor');
+    // The layout of version 1: plain bytes, two per texel for the mask and three for the colour.
+    await tx.objectStore('surfaces').put({ mask: new Uint8Array(65536 * 2), base: new Uint8Array(65536 * 3).fill(255), paint: null, cleanDone: true, paintDone: false }, 'attic/floor');
     await tx.objectStore('meta').put({ ...meta, schemaVersion: 1, items: { trash: meta.items.trash, placed: [] } }, 'attic');
     await tx.done;
   });
@@ -160,7 +161,7 @@ test('going home asks first when the room could not be saved', async ({ page }) 
   await expect(page.getByText('Chưa lưu được. Về bây giờ')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('room')).toBe('attic');
   await page.getByRole('button', { name: 'Vẫn về' }).click();
-  await expect(page.locator('.room')).toHaveCount(4);
+  await expect(page.locator('.room')).toHaveCount(13);
 });
 
 test('dragging in the mixer taps once, and skipped squares are laid at the end', async ({ page }) => {
@@ -193,4 +194,65 @@ test('dragging in the mixer taps once, and skipped squares are laid at the end',
   }
   await drag(page, path);
   expect(await page.evaluate(() => (window as unknown as W).__game.surfaces.find((s) => s.id === 'floor')!.mask.layProgress())).toBe(1);
+});
+
+test('wallpaper, a new colour for furniture, and wishes that come true', async ({ page }, info) => {
+  await page.goto('/?room=don-3&debug');
+  await ready(page);
+  await deliver(page, false);
+  await page.evaluate(() => {
+    // Skip ahead to a finished floor; laying it is tested elsewhere.
+    const g = (window as unknown as W).__game;
+    const f = g.surfaces.find((s) => s.kind === 'floor')!;
+    f.mask.layRest(g.level.floors[0]!);
+    f.paintDone = true;
+  });
+  const wall = await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    const cam = g.stage.camera.position;
+    return g.surfaces.filter((s) => s.kind === 'wall').find((s) => s.normal.reduce((n, c, i) => n + c * (cam.toArray()[i]! - s.origin[i]!), 0) > 0 && !g.level.windows.some((w) => w.wall === s.id))?.id ?? 'north';
+  });
+  await page.getByRole('button', { name: 'Giấy dán' }).click();
+  await page.locator('.panel:not([hidden]) .floor').nth(1).click();
+  const path = await page.evaluate((id) => {
+    const g = (window as unknown as W).__game;
+    const s = g.surfaces.find((x) => x.id === id)!;
+    const { width: RW, depth: RD } = g.level.room;
+    return [0.05, s.width - 0.05].map((x) => {
+      const at = [0, 1, 2].map((k) => s.origin[k]! + s.u[k]! * x + s.v[k]! * 0.3);
+      return [at[0]! + RW / 2, RD / 2 - at[2]!, at[1]!] as [number, number, number];
+    });
+  }, wall);
+  await drag(page, path);
+  expect(await page.evaluate((id) => (window as unknown as W).__game.surfaces.find((s) => s.id === id)!.mask.paperShare(), wall)).toBeGreaterThan(0.95);
+  await still(page);
+  await page.screenshot({ path: info.outputPath('papered.png') });
+
+  await page.getByRole('button', { name: 'Tay', exact: true }).click();
+  await fillRoom(page);
+  const before = await page.evaluate(() => (window as unknown as W).__game.granted.size);
+  const uid = await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    const p = g.items.placed.find((q) => g.items.def(q).kind === 'floor')!;
+    g.hand.select(p.uid);
+    g.setTool('hand');
+    return p.uid;
+  });
+  await page.getByRole('button', { name: 'Đổi màu' }).click();
+  await page.locator('.dye .swatch').nth(1).click();
+  await page.locator('.dye .swatch').nth(2).click();
+  const color = () => page.evaluate((uid) => (window as unknown as W).__game.items.find(uid)!.color ?? null, uid);
+  expect(await color()).toMatch(/^#/);
+  await still(page);
+  await page.getByRole('button', { name: /^Nguyện vọng/ }).click();
+  await page.screenshot({ path: info.outputPath('wishes.png') });
+  await page.getByRole('button', { name: 'Hoàn tác' }).click();
+  expect(await color()).toBeNull(); // both tries were one step
+
+  // Granted wishes are hearts, and hearts survive leaving.
+  const granted = await page.evaluate(() => (window as unknown as W).__game.granted.size);
+  expect(granted).toBeGreaterThanOrEqual(before);
+  await page.getByRole('button', { name: 'Phòng', exact: true }).click();
+  await expect(page.locator('.home-hearts')).toContainText(`❤️ ${granted}`);
+  await expect(page.locator('.room')).toHaveCount(14); // the started order stays, a new one takes its place
 });

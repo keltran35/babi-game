@@ -1,0 +1,159 @@
+{
+  "id": "diatrunghai",
+  "name": "Nhà bên biển",
+  "style": "mediterranean",
+  "blurb": "Vữa trắng, gạch men và cây ô liu",
+  "seed": 1906,
+  "room": {
+    "width": 5.8,
+    "depth": 4.8,
+    "height": 3
+  },
+  "wallColor": "#e4dcc8",
+  "wall": "plaster",
+  "skirting": "#2f6ea8",
+  "frame": "#2f6ea8",
+  "slab": "#d8cdb8",
+  "shutters": true,
+  "beams": false,
+  "damage": {
+    "north": "cracks",
+    "west": "cracks",
+    "east": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 1,
+      "y": 0.9,
+      "w": 1,
+      "h": 1.4,
+      "cols": 2,
+      "rows": 2
+    },
+    {
+      "wall": "west",
+      "x": 1.9,
+      "y": 0.9,
+      "w": 1,
+      "h": 1.4,
+      "cols": 2,
+      "rows": 2
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    12,
+    8,
+    0,
+    15
+  ],
+  "papers": [
+    11,
+    3,
+    2,
+    8
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#fbf8f0",
+    "#2f6ea8",
+    "#e2b13c",
+    "#c4704a",
+    "#9fc4cf",
+    "#8ea07e"
+  ],
+  "look": {
+    "background": "#dfeaec",
+    "sun": "#fff3d8",
+    "sunPower": 3,
+    "ground": "#c9cfc6"
+  },
+  "trash": 24,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.2,
+      "y": 0.6,
+      "items": [
+        "d-rug",
+        "d-bench",
+        "d-shelf",
+        "d-chest"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ăn",
+      "x": 2.5,
+      "y": 0.6,
+      "items": [
+        "d-table",
+        "d-chair",
+        "d-chair",
+        "d-chair",
+        "d-amphora"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Cây xanh",
+      "x": 3.8,
+      "y": 0.6,
+      "items": [
+        "d-olive",
+        "d-bougain",
+        "d-amphora",
+        "d-bougain"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Treo tường",
+      "x": 5.1,
+      "y": 0.6,
+      "items": [
+        "d-plates",
+        "d-sun",
+        "d-mirror"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Bếp nhỏ",
+      "x": 5.2,
+      "y": 1.9,
+      "items": [
+        "d-lemons",
+        "d-jug",
+        "d-lantern",
+        "d-jug",
+        "mug",
+        "vase",
+        "d-lantern",
+        "candle"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Sách",
+      "x": 0.6,
+      "y": 1.9,
+      "items": [
+        "book1",
+        "book3",
+        "book4",
+        "book6",
+        "book2",
+        "book5",
+        "book1",
+        "magazines"
+      ]
+    }
+  ]
+}

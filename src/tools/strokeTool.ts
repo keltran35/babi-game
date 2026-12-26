@@ -1,11 +1,12 @@
-import { DEFAULT_TUNING, StrokePath, brushShape, pressureCurve, type BrushShape, type BrushTuning } from '../core/brush';
+import { DEFAULT_TUNING, StrokePath, brushShape, pressureCurve, type BrushId, type BrushShape, type BrushTuning } from '../core/brush';
 import { Channel } from '../core/surfaceMask';
 import { hexToRgb, type Surface, type SurfaceHit } from '../core/room';
 import type { Aimer } from './aimer';
 import type { PointerSample } from '../input/router';
 
-export type BrushId = 'clean' | 'paint';
-export type Refusal = 'floor-paint' | 'glass-paint' | 'dirty' | 'littered';
+export type { BrushId };
+const CHANNEL = { clean: Channel.Dirt, paint: Channel.Paint, repair: Channel.Damage } as const;
+export type Refusal = 'broken' | 'sound' | 'floor-paint' | 'glass-paint' | 'dirty' | 'littered';
 
 /** Everything the tool model needs to follow the pen. */
 export interface BrushPose {
@@ -68,7 +69,7 @@ export class StrokeTool {
     this.onBegin(s);
     if (this.tool === 'paint') this.loadPaint(s);
     this.held = { tool: this.tool, color: this.color };
-    this.path = new StrokePath(s, this.tool === 'clean' ? Channel.Dirt : Channel.Paint);
+    this.path = new StrokePath(s, CHANNEL[this.tool]);
     const { shape, press } = this.shape(p);
     this.leanAngle(p, hit, 1);
     this.changed = this.path.begin(hit.x, hit.y, shape, this.angle, this.tuning[this.tool].softness);
@@ -109,6 +110,8 @@ export class StrokeTool {
   }
 
   private refusal(s: Surface): Refusal | null {
+    if (this.tool === 'repair') return s.repairDone ? 'sound' : null;
+    if (!s.repairDone) return 'broken';
     if (this.tool === 'clean') return s.kind === 'floor' && this.floorBlocked() ? 'littered' : null;
     if (s.kind === 'floor') return 'floor-paint';
     if (s.kind === 'glass') return 'glass-paint';

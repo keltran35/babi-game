@@ -16,6 +16,10 @@ export interface ItemDef {
   tops?: number[];
   /** Thickness of solid side panels; boards below the top one end there. */
   side?: number;
+  /** What it counts as when the owner's wishes are checked. */
+  tags?: string[];
+  /** Hearts needed before the store room hands it out. */
+  hearts?: number;
 }
 
 /**
@@ -32,6 +36,8 @@ export interface Placed {
   rot: number;
   /** Which board of the furniture named by `on`; 0 elsewhere. */
   level: number;
+  /** New main colour, #rrggbb. */
+  color?: string;
 }
 
 export interface TrashPiece {
@@ -59,6 +65,8 @@ const MAX_EXTRAS = 30; // keeps draw calls inside the budget
 const EXTRA = /^x:(\d+)$/;
 const BOARD = 0.03; // thickness of a shelf board
 const FRAME = 0.1; // window frame around the glass
+export const SHUTTER = 0.3; // width of an open shutter
+const HEX = /^#[0-9a-f]{6}$/;
 
 interface Rect {
   x: number;
@@ -144,6 +152,22 @@ export class RoomItems {
     return free ?? null;
   }
 
+  has(p: Pick<Placed, 'item'>, tag: string): boolean {
+    return this.def(p).tags?.includes(tag) ?? false;
+  }
+
+  isExtra(p: Placed): boolean {
+    return EXTRA.test(p.uid);
+  }
+
+  /** Null brings back the original colour. */
+  dye(uid: string, color: string | null): void {
+    const p = this.find(uid);
+    if (!p) return;
+    if (color) p.color = color;
+    else delete p.color;
+  }
+
   /** Puts an item, and whatever stands on it, away. */
   store(uid: string): void {
     for (const p of this.placedList.filter((q) => q.uid === uid || q.on === uid)) if (!EXTRA.test(p.uid)) this.stored.add(p.uid);
@@ -217,7 +241,7 @@ export class RoomItems {
       const extra = EXTRA.test(p.uid);
       if (extra ? !this.defs.has(p.item) || ++extras > MAX_EXTRAS : known.get(p.uid) !== p.item || this.stored.has(p.uid)) continue;
       if (this.find(p.uid) || ![p.x, p.y, p.rot, p.level].every(Number.isFinite)) continue;
-      if (this.supports(p)) this.placedList.push({ uid: p.uid, item: p.item, on: p.on, x: p.x, y: p.y, rot: p.rot, level: p.level });
+      if (this.supports(p)) this.placedList.push({ uid: p.uid, item: p.item, on: p.on, x: p.x, y: p.y, rot: p.rot, level: p.level, ...(typeof p.color === 'string' && HEX.test(p.color) && { color: p.color }) });
     }
   }
 
@@ -345,7 +369,7 @@ export class RoomItems {
       }
     if (def.kind === 'wall')
       for (const w of this.level.windows)
-        if (w.wall === p.on && overlap(me, { x: w.x + w.w / 2, y: w.y + w.h / 2, w: w.w + FRAME * 2, h: w.h + FRAME * 2, rot: 0 }))
+        if (w.wall === p.on && overlap(me, { x: w.x + w.w / 2, y: w.y + w.h / 2, w: w.w + (this.level.shutters ? SHUTTER + FRAME : FRAME) * 2, h: w.h + FRAME * 2, rot: 0 }))
           return false;
     return true;
   }
