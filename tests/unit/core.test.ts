@@ -353,6 +353,49 @@ describe('a wall in several colours', () => {
     expect(b.mask.data[(128 * MASK_SIZE + 60) * 4 + 1]).toBe(255);
   });
 
+  it('a dab in a missing strip stays, and the strip still counts as missing', () => {
+    const m = new SurfaceMask(6.4, 3, [150, 150, 140]);
+    m.hang(0, 1, 1);
+    m.hang(1.5, 4.9, 2);
+    m.stamp(Channel.Paint, stamp({ x: 1.25, y: 0.5, rx: 0.06, ry: 0.06 }));
+    expect(m.missingStrips()).toEqual([[40, 60]]);
+    m.hangRest(3);
+    for (const i of [41, 58]) expect(at(m, i)[3]).toBe(3);
+    expect(m.data[(43 * MASK_SIZE + 50) * 4 + 1]).toBeGreaterThan(200);
+    expect(m.paintProgress()).toBe(1);
+  });
+
+  it('a bare gap between painted parts is painted, not papered', () => {
+    const m = new SurfaceMask(6.4, 3, [150, 150, 140]);
+    m.stamp(Channel.Paint, stamp({ x: 1, y: 1, rx: 1.2, ry: 9 }));
+    m.stamp(Channel.Paint, stamp({ x: 4, y: 1, rx: 1.4, ry: 9 }));
+    m.hang(5.4, 1, 2);
+    m.hangRest(2);
+    expect(at(m, 96)[3]).toBe(255);
+    expect(m.data[(128 * MASK_SIZE + 96) * 4 + 1]).toBe(255);
+  });
+
+  it('older saves: a papered wall keeps its earlier dabs, and pale or similar paints are told apart', () => {
+    const wall = () => buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    const a = wall();
+    a.repairDone = a.cleanDone = a.paintDone = true;
+    a.paint = BLUE;
+    a.mask.hang(0, a.width, 2);
+    a.mask.base.set([...RED, 255], (128 * MASK_SIZE + 60) * 4);
+    const b = wall();
+    restoreSurface(b, { ...captureSurface(a), unmarked: true });
+    expect(at(b.mask, 60)).toEqual([...RED, 254]);
+    expect(b.mask.data[(128 * MASK_SIZE + 60) * 4 + 1]).toBe(0);
+
+    const m = new SurfaceMask(2, 2, [150, 150, 140]);
+    for (let k = 0; k < MASK_SIZE * 100; k++) m.base.set(k < MASK_SIZE * 50 ? [50, 50, 47] : [110, 110, 103], k * 4);
+    m.base.set([225, 225, 210], (128 * MASK_SIZE + 60) * 4); // lighter than the wall
+    m.base.set([114, 114, 107], (128 * MASK_SIZE + 61) * 4); // nearly all of the paler paint
+    m.recognisePaint();
+    expect(at(m, 60)[3]).toBe(254);
+    expect(at(m, 61)[3]).toBe(253);
+  });
+
   it('is never finished by undo', () => {
     const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
     wall.repairDone = wall.cleanDone = true;

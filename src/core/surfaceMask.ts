@@ -276,18 +276,18 @@ export class SurfaceMask {
       count.set(c, (count.get(c) ?? 0) + 1);
     }
     const common = [...count].filter(([, n]) => n >= N / 100).map(([c]) => rgb(c));
-    /** How much of `paint` is in `c`; 1 when it is a colour of its own. */
+    /** How much of `paint` is in `c`; 0 when it is not a mix of that and the wall. */
     const blend = (c: Rgb, paint: Rgb) => {
       const line = paint.map((v, i) => v - wall[i]!);
       const long = line.reduce((d, v) => d + v * v, 0);
-      if (long < 150) return 1;
+      if (long < 150) return 0;
       const t = line.reduce((d, v, i) => d + v * (c[i]! - wall[i]!), 0) / long;
-      return t < 0.98 && c.every((v, i) => Math.abs(wall[i]! + line[i]! * t - v) <= 2) ? t : 1;
+      return t > 0 && t < 0.98 && c.every((v, i) => Math.abs(wall[i]! + line[i]! * t - v) <= 2) ? t : 0;
     };
     const kind = new Map<number, number>();
     for (const [packed, n] of count) {
       const c = rgb(packed);
-      const t = n >= N / 100 ? 1 : Math.min(1, ...common.map((p) => blend(c, p)));
+      const t = n >= N / 100 ? 1 : Math.max(0, ...common.map((p) => blend(c, p))) || 1; // no mix at all: a colour of its own
       const bare = t <= 0.5 || c.reduce((d, v, i) => d + Math.abs(v - wall[i]!), 0) <= 12;
       kind.set(packed, bare ? NO_PAPER : t < 1 ? TINTED : PAINTED);
     }
@@ -364,20 +364,29 @@ export class SurfaceMask {
 
   /** Finishes a wall while papering: strips still missing get `pattern` whole, smaller gaps whatever is beside them. */
   hangRest(pattern: number): void {
-    const open = new Uint8Array(MASK_SIZE);
+    for (const [from, to] of this.missingStrips())
+      for (let j = 0; j < MASK_SIZE; j++)
+        for (let i = from; i < to; i++) if (!this.covered(j * MASK_SIZE + i)) this.paperAt(j * MASK_SIZE + i, pattern);
+    this.closeGaps();
+  }
+
+  /** Columns [from, to) still mostly bare, wide enough to have been left on purpose, next to a papered part. */
+  missingStrips(): [number, number][] {
+    const bare = new Int32Array(MASK_SIZE); // above 0: mostly bare
+    const paper = new Int32Array(MASK_SIZE); // above 0: mostly paper
     for (let k = 0; k < N; k++) {
       if (this.excluded[k]) continue;
-      const i = k % MASK_SIZE;
-      if (this.data[k * 4 + 1]! >= PAINT_SHOWS || this.base[k * 4 + 3] !== NO_PAPER) open[i] = 2;
-      else if (open[i] === 0) open[i] = 1;
+      bare[k % MASK_SIZE]! += this.covered(k) ? -1 : 1;
+      paper[k % MASK_SIZE]! += this.showsPaper(k) ? 1 : -1;
     }
+    const strips: [number, number][] = [];
     for (let i = 0; i < MASK_SIZE; i++) {
-      const start = i;
-      while (open[i] === 1) i++;
-      const w = ((i - start) / MASK_SIZE) * this.width;
-      if (w >= MISSED_STRIP) this.hang((start / MASK_SIZE) * this.width, w, pattern);
+      const from = i;
+      while (i < MASK_SIZE && bare[i]! > 0) i++;
+      const wide = ((i - from) / MASK_SIZE) * this.width >= MISSED_STRIP;
+      if (wide && ((from > 0 && paper[from - 1]! > 0) || (i < MASK_SIZE && paper[i]! > 0))) strips.push([from, i]);
     }
-    this.closeGaps();
+    return strips;
   }
 
   /** Share of the wall that shows new wallpaper. */

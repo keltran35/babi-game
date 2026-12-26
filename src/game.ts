@@ -566,7 +566,7 @@ export class Game {
       s.cleanDone = true;
       this.celebrate(s, Channel.Dirt);
       this.on.surfaceDone('clean', s);
-    } else if (s.paint && !s.paintDone && s.mask.paintProgress() >= FINISH_AT) {
+    } else if (s.paint && !s.paintDone && s.mask.paintProgress() >= FINISH_AT && !s.mask.missingStrips().length) {
       s.paintDone = true;
       s.mask.closeGaps();
       this.celebrate(s, Channel.Paint);
