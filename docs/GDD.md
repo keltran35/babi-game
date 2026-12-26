@@ -44,3 +44,12 @@ Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt
 - **Âm thanh:** đồ gỗ, vải, kim loại, gốm, giấy, cây có tiếng đặt riêng. Nhạc và tiếng tắt riêng được.
 - **Nhạc nền:** 4 bản piano chậm, êm, soạn riêng cho game, chơi bằng mẫu piano thật; mỗi phòng mở đầu bằng một bản khác nhau, phòng Việt mở đầu bằng "Bến sông" (ngũ cung). Buổi tối chơi chậm hơn. Giữa hai bản có quãng nghỉ.
 - **Ảnh:** chụp căn phòng, đặt cạnh ảnh lúc mới nhận, lưu thành JPG.
+
+## Phối màu trên tường
+Một bức tường có thể sơn bao nhiêu màu tuỳ thích, hoặc phối sơn với giấy dán. Tường xong khi 95% đã có màu nào đó; chỗ sót tự lấy màu của phần sơn gần nhất. Đổi ý sơn lại một tường đã xong không làm mất tiến độ.
+
+## Lối ra vào
+- Nhà ở và phòng theo phong cách: một cửa đi hợp phong cách, đặt ở đoạn tường trống, ưu tiên tường nhìn thấy ngay.
+- Hàng quán: mặt tiền mở, phía trước là vỉa hè, bó vỉa và một dải đường. Nhà ngày Tết mở ra sân gạch có tường lửng. Bày đồ ra ngoài được, và tính vào nguyện vọng như trong nhà.
+- Khi nhìn từ phía trước, tường mặt tiền được cắt bỏ, chỉ còn chân tường để thấy lối vào.
+- Cửa tính từ dữ liệu phòng (`src/core/openings.ts`), không ghi vào phòng, nên phòng đang chơi không đổi. Tranh treo đúng chỗ cửa trong save cũ được dời sang bên.

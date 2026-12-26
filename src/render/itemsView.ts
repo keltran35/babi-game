@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TRASH_KINDS, type ItemDef, type Placed, type RoomItems, type TrashPiece } from '../core/items';
-import type { Surface } from '../core/room';
+import { pickSurface, type Surface } from '../core/room';
 import { Lamps, isLamp } from './lamps';
 import { bagGeometry, boxGeometry, dyeGeometry, itemGeometry, trashGeometry } from './models';
 
@@ -182,11 +182,14 @@ export class ItemsView {
   pick(ray: THREE.Ray): Picked | null {
     this.ray.ray.copy(ray);
     let best: { d: number; what: Picked } | null = null;
+    // Things on the street cannot be grabbed through the wall in front of them.
+    const seen = this.state.yard && pickSurface(this.surfaces, ray.origin.toArray(), ray.direction.toArray());
+    const reach = seen && seen.surface.kind !== 'floor' ? seen.distance + 0.02 : Infinity;
     const test = (v: View, what: Picked) => {
       if (!v.group.visible) return;
       v.group.updateWorldMatrix(true, true);
       const hit = this.ray.intersectObject(v.mesh, false)[0];
-      if (hit && (!best || hit.distance < best.d)) best = { d: hit.distance, what };
+      if (hit && hit.distance < reach && (!best || hit.distance < best.d)) best = { d: hit.distance, what };
     };
     for (const [uid, v] of this.items) test(v, { type: 'item', uid });
     for (const [id, v] of this.boxes) test(v, { type: 'box', id });

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { LevelDef } from '../core/room';
 import type { Light } from './daylight';
 
 const FOV = 30;
@@ -32,7 +31,7 @@ export class Stage {
   private readonly shift = new THREE.Vector3(0, 0, 1);
   private readonly wanted = new THREE.Vector3(0, 0, 1);
 
-  constructor(canvas: HTMLCanvasElement, room: LevelDef['room']) {
+  constructor(canvas: HTMLCanvasElement, room: { width: number; depth: number; x: number; z: number }) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     // Asking for the build log waits for the shader compiler; only worth it when looking for trouble.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
@@ -53,7 +52,8 @@ export class Stage {
     c.left = c.bottom = -reach;
     c.right = c.top = reach;
     c.far = 20;
-    this.scene.add(this.sun, this.sky);
+    this.sun.target.position.set(room.x, 0, room.z);
+    this.scene.add(this.sun, this.sun.target, this.sky);
 
     canvas.addEventListener('webglcontextrestored', () => this.invalidate(true));
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -65,7 +65,7 @@ export class Stage {
     (this.scene.background as THREE.Color).copy(l.background);
     this.sun.color.copy(l.sun);
     this.sun.intensity = l.sunPower;
-    this.sun.position.copy(l.sunAt);
+    this.sun.position.copy(l.sunAt).add(this.sun.target.position);
     this.sky.color.copy(l.above);
     this.sky.groundColor.copy(l.below);
     this.sky.intensity = l.fill;

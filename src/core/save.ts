@@ -1,9 +1,9 @@
 import type { ItemsSnapshot } from './items';
 import type { Rgb } from './surfaceMask';
 import { Channel, MASK_BYTES, MASK_SIZE, NO_PAPER } from './surfaceMask';
-import type { Surface } from './room';
+import { FINISH_AT, type Surface } from './room';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 const N = MASK_SIZE * MASK_SIZE;
 
 export const TIMES = ['day', 'dusk', 'night'] as const;
@@ -18,6 +18,8 @@ export interface SurfaceSave {
   repairDone: boolean;
   cleanDone: boolean;
   paintDone: boolean;
+  /** From before version 5: earlier colours on the wall are not marked as painted yet. */
+  unmarked?: true;
 }
 
 export interface MetaSave {
@@ -93,6 +95,11 @@ const migrations: Record<number, (old: SaveData) => SaveData> = {
     ),
     meta: { ...old.meta, schemaVersion: 4, wishes: [], sound: true },
   }),
+  // 4 → 5: every colour on a wall counts as painted. Telling them apart needs the wall itself: see restoreSurface.
+  4: (old) => ({
+    surfaces: Object.fromEntries(Object.entries(old.surfaces).map(([id, s]) => [id, { ...s, unmarked: true as const }])),
+    meta: { ...old.meta, schemaVersion: 5 },
+  }),
 };
 
 /** Upgrades and checks a save from disk or from a file the player picked. Throws SaveError. */
@@ -125,14 +132,34 @@ export function captureSurface(s: Surface): SurfaceSave {
   return { ...s.mask.capture(), paint: s.paint, repairDone: s.repairDone, cleanDone: s.cleanDone, paintDone: s.paintDone };
 }
 
+/**
+ * For a wall that got a door after it was saved: what was left to do may have been just there,
+ * and then there is nothing left to touch.
+ */
+export function catchUp(s: Surface): void {
+  if (!s.opening) return;
+  if (!s.repairDone && s.mask.repairProgress() >= FINISH_AT) s.repairDone = s.mask.settle(Channel.Damage, 255);
+  if (s.repairDone && !s.cleanDone && s.mask.cleanProgress() >= FINISH_AT) s.cleanDone = s.mask.settle(Channel.Dirt, 255);
+  if (s.cleanDone && !s.paintDone && s.paint && s.mask.paintProgress() >= FINISH_AT && !s.mask.missingStrips().length) {
+    s.paintDone = true;
+    s.mask.closeGaps();
+  }
+}
+
 export function restoreSurface(s: Surface, from: SurfaceSave): void {
   s.paint = from.paint;
   s.repairDone = from.repairDone;
   s.cleanDone = from.cleanDone;
   s.paintDone = from.paintDone;
   s.mask.restore(from.mask, from.base);
+  if (from.unmarked && s.kind === 'wall') {
+    // Done without paper meant one colour, perhaps saved while it was still filling itself in.
+    if (s.paintDone && s.mask.paperShare() === 0) s.mask.settle(Channel.Paint, 255);
+    s.mask.recognisePaint();
+    if (!s.paintDone && s.paint && s.repairDone && s.cleanDone && s.mask.paintProgress() >= FINISH_AT && !s.mask.missingStrips().length) s.paintDone = true;
+    if (s.paintDone) s.mask.closeGaps();
+  }
   // Captured mid auto-finish: complete it.
   if (s.repairDone) s.mask.settle(Channel.Damage, 255);
   if (s.cleanDone) s.mask.settle(Channel.Dirt, 255);
-  if (s.paintDone) s.mask.settle(Channel.Paint, 255);
 }

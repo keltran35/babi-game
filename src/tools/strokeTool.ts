@@ -120,12 +120,7 @@ export class StrokeTool {
 
   private loadPaint(s: Surface): void {
     const next = hexToRgb(this.color);
-    if (s.paint && s.paint.some((c, i) => c !== next[i])) {
-      if (s.paintDone) s.mask.settle(Channel.Paint, 255); // it may still be auto-finishing
-      s.mask.bakePaint(s.paint);
-      // Wallpaper still covers its part; a wall that stays covered is not finished a second time.
-      s.paintDone = s.mask.paintProgress() >= 0.95;
-    }
+    if (s.paint && s.paint.some((c, i) => c !== next[i])) s.mask.bakePaint(s.paint);
     s.paint = next;
   }
 

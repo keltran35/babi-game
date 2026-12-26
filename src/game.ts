@@ -1,10 +1,11 @@
 import { Channel } from './core/surfaceMask';
-import { buildSurfaces, type LevelDef, type Surface } from './core/room';
+import { extentOf } from './core/openings';
+import { FINISH_AT, buildSurfaces, type LevelDef, type Surface } from './core/room';
 import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
 import { makeWishes, type Wish } from './core/wishes';
 import { lenders, wishCount } from './content/levels';
 import { History } from './core/history';
-import { SCHEMA_VERSION, TIMES, captureSurface, restoreSurface, type TimeOfDay, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
+import { SCHEMA_VERSION, TIMES, captureSurface, catchUp, restoreSurface, type TimeOfDay, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
 import { PointerRouter } from './input/router';
 import { PointerSource } from './input/pointerSource';
 import { Stage } from './render/stage';
@@ -22,7 +23,6 @@ import { Particles, onSurface, type Burst } from './render/particles';
 import type { Shots } from './ui/photoBox';
 import * as THREE from 'three';
 
-const FINISH_AT = 0.95;
 const DRY_EVERY = 1 / 20;
 const HINT_SECONDS = 2.4;
 const DUSK_SECONDS = 0.9;
@@ -114,8 +114,8 @@ export class Game {
 
     this.sfx = new Sfx(level.seed, FOLK.has(level.style));
     this.sfx.time = this.time;
-    this.stage = new Stage(canvas, level.room);
-    this.rig = new CameraRig(this.stage.camera, level.room);
+    this.stage = new Stage(canvas, extentOf(level));
+    this.rig = new CameraRig(this.stage.camera, extentOf(level));
     this.room = new RoomView(level, this.surfaces);
     this.itemsView = new ItemsView(this.items, this.surfaces);
     this.stage.scene.add(this.room.group, this.itemsView.group, this.toolView.group, this.specks.points);
@@ -358,12 +358,15 @@ export class Game {
     }
     for (const s of this.surfaces) {
       const from = saved.surfaces[s.id];
-      if (from) restoreSurface(s, from);
+      if (!from) continue;
+      restoreSurface(s, from);
+      catchUp(s);
     }
     this.thumb = saved.meta.thumb;
     if (saved.meta.time && TIMES.includes(saved.meta.time)) this.time = saved.meta.time;
     this.items.delivered = saved.meta.delivered;
     this.items.restore(saved.meta.items);
+    this.items.clearDoorway();
     // Saved between finishing the last wall and the delivery.
     if (this.currentStep() === 'furnish') this.items.delivered = true;
     this.items.clearBoxes();
@@ -534,8 +537,7 @@ export class Game {
     }
     for (let i = this.finishing.length - 1; i >= 0; i--) {
       const f = this.finishing[i]!;
-      const repainting = f.channel === Channel.Paint && !f.surface.paintDone;
-      if (repainting || f.surface.mask.settle(f.channel, Math.max(1, Math.round(dt * 420)))) this.finishing.splice(i, 1);
+      if (f.surface.mask.settle(f.channel, Math.max(1, Math.round(dt * 420)))) this.finishing.splice(i, 1);
     }
     for (const [s, t] of this.shines) {
       const next = t + dt * 1.1;
@@ -568,15 +570,16 @@ export class Game {
       s.cleanDone = true;
       this.celebrate(s, Channel.Dirt);
       this.on.surfaceDone('clean', s);
-    } else if (s.paint && !s.paintDone && s.mask.paintProgress() >= FINISH_AT) {
+    } else if (s.paint && !s.paintDone && s.mask.paintProgress() >= FINISH_AT && !s.mask.missingStrips().length) {
       s.paintDone = true;
+      s.mask.closeGaps();
       this.celebrate(s, Channel.Paint);
       this.on.surfaceDone('paint', s);
     }
   }
 
   private celebrate(surface: Surface, channel: Channel): void {
-    this.finishing.push({ surface, channel });
+    if (channel !== Channel.Paint) this.finishing.push({ surface, channel }); // closeGaps() has finished the paint
     this.shines.set(surface, -0.2);
     this.sparkle(surface);
     this.sfx.chime();
@@ -625,7 +628,6 @@ export class Game {
     for (let i = this.finishing.length - 1; i >= 0; i--) if (this.finishing[i]!.surface === s) this.finishing.splice(i, 1);
     if (s.repairDone) s.mask.settle(Channel.Damage, 255);
     if (s.cleanDone) s.mask.settle(Channel.Dirt, 255);
-    if (s.paintDone) s.mask.settle(Channel.Paint, 255);
   }
 
   private drawTool(): void {

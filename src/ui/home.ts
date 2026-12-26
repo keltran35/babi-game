@@ -1,6 +1,7 @@
 import type { LevelDef } from '../core/room';
 import { ALL_NAMES, SHOPS, STYLES, levelById } from '../content/levels';
 import { isOrder, isShopOrder, orderId, orderNumber, shopOrderId } from '../content/levels/orders';
+import { outsideOf } from '../core/openings';
 import type { RoomSummary } from '../save/saveSlot';
 import type { Hearts } from '../save/hearts';
 import { el } from './dom';
@@ -64,10 +65,14 @@ function section(page: HTMLElement, title: string, note: string, levels: readonl
 /** A little drawing of the room in its own colours, until there is a real picture. */
 function sketch(level: LevelDef): SVGElement {
   const [a, b, c] = level.paints as [string, string, string];
+  const outside = outsideOf(level);
+  const way = outside
+    ? `<path d="M60 168l120 52-44 18.5-120-52z" fill="${outside === 'yard' ? '#c08468' : '#cbb9a2'}"/>${outside === 'street' ? '<path d="M16 186.5l120 52-14 5.5-120-52z" fill="#5d5c5e"/>' : ''}`
+    : `<path d="M92 162v-54l30-13v54z" fill="${level.skirting}" stroke="${level.frame}" stroke-width="4"/>`;
   const box = document.createElement('div');
   box.innerHTML = `<svg viewBox="0 0 360 240" aria-hidden="true">
     <path d="M180 30 60 84v84l120-50z" fill="${a}"/><path d="M180 30l120 54v84l-120-50z" fill="${b}"/>
-    <path d="M180 118 60 168l120 52 120-52z" fill="${c}"/><path d="M60 168v10l120 52 120-52v-10l-120 52z" fill="${level.slab}"/>
+    <path d="M180 118 60 168l120 52 120-52z" fill="${c}"/><path d="M60 168v10l120 52 120-52v-10l-120 52z" fill="${level.slab}"/>${way}
     <path d="M212 70l56 25v38l-56-24z" fill="#cfe6ee" stroke="${level.frame}" stroke-width="5"/>${level.awning ? `<path d="M204 58l72 32-14 22-72-32z" fill="${level.awning[0]}"/><path d="M222 66l18 8-14 22-18-8zM258 82l18 8-14 22-18-8z" fill="${level.awning[1]}"/>` : ''}</svg>`;
   return box.firstElementChild as SVGElement;
 }

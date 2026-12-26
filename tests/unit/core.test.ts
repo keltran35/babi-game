@@ -1,3 +1,4 @@
+import { captureSurface, restoreSurface } from '../../src/core/save';
 import { describe, expect, it } from 'vitest';
 import { LEVELS } from '../../src/content/levels';
 import { Channel, MASK_SIZE, SurfaceMask, type Stamp } from '../../src/core/surfaceMask';
@@ -52,8 +53,9 @@ describe('SurfaceMask', () => {
   it('keeps the old colour under a new coat', () => {
     const m = new SurfaceMask(2, 2, [10, 10, 10]);
     m.stamp(Channel.Paint, stamp({ x: 0.5 }));
+    const done = m.paintProgress();
     m.bakePaint([200, 100, 50]);
-    expect(m.paintProgress()).toBe(0);
+    expect(m.paintProgress()).toBeCloseTo(done, 2); // still painted, only no longer fresh
     const o = (128 * MASK_SIZE + 64) * 4;
     expect([...m.base.slice(o, o + 3)]).toEqual([200, 100, 50]);
     expect([...m.base.slice(o + 128 * 4, o + 128 * 4 + 3)]).toEqual([10, 10, 10]);
@@ -172,8 +174,8 @@ describe('walls', () => {
     m.stamp(Channel.Paint, stamp({ x: 0.5, rx: 0.8, ry: 3 }));
     expect(m.paperShare()).toBeLessThan(0.1);
     m.bakePaint([200, 0, 0]);
-    expect(m.paintProgress()).toBeLessThan(0.1);
-    m.hangRest(2, false);
+    expect(m.paintProgress()).toBeGreaterThan(0.9); // an earlier colour is still paint
+    m.hangRest(2);
     expect(m.paintProgress()).toBe(1);
     const again = new SurfaceMask(2, 2, [0, 0, 0]);
     const c = m.capture();
@@ -191,10 +193,217 @@ it('the last strip of paper leaves the painted part of the wall painted', () => 
   m.restore(c.mask, c.base); // counts again after the poking above
   m.hang(1.5, 0.5, 4);
   const before = m.paperShare();
-  m.hangRest(4, true);
+  m.hangRest(4);
   expect(m.paintProgress()).toBe(1);
   expect(m.paperShare()).toBeCloseTo(before, 1);
   for (const i of [60, 61]) expect(m.base[(100 * MASK_SIZE + i) * 4 + 3]).toBe(255);
+});
+
+describe('a wall in several colours', () => {
+  const RED = [200, 0, 0] as const;
+  const BLUE = [0, 0, 200] as const;
+  const colourAt = (m: SurfaceMask, x: number, y: number, fresh: readonly number[]) => {
+    const o = (Math.floor((y / m.height) * MASK_SIZE) * MASK_SIZE + Math.floor((x / m.width) * MASK_SIZE)) * 4;
+    return m.data[o + 1]! >= 170 ? [...fresh] : [...m.base.subarray(o, o + 3)];
+  };
+  /** Red on the left with a missed spot, blue on the right with another. */
+  const make = () => {
+    const m = new SurfaceMask(2, 2, [150, 150, 140]);
+    m.stamp(Channel.Paint, stamp({ x: 0.5, y: 1, rx: 0.5, ry: 4 }));
+    m.data[(128 * MASK_SIZE + 60) * 4 + 1] = 0;
+    m.bakePaint(RED);
+    m.stamp(Channel.Paint, stamp({ x: 1.51, y: 1, rx: 0.5, ry: 4 }));
+    m.data[(128 * MASK_SIZE + 200) * 4 + 1] = 0;
+    const c = m.capture();
+    m.restore(c.mask, c.base);
+    return m;
+  };
+
+  it('counts every colour towards the painting', () => {
+    expect(make().paintProgress()).toBeGreaterThan(0.97);
+  });
+
+  it('is finished without the last colour creeping over the others', () => {
+    const m = make();
+    m.closeGaps();
+    expect(m.paintProgress()).toBe(1);
+    expect(colourAt(m, (60.5 / 256) * 2, 1.004, BLUE)).toEqual(RED);
+    expect(colourAt(m, (200.5 / 256) * 2, 1.004, BLUE)).toEqual(BLUE);
+    expect(colourAt(m, 0.3, 0.3, BLUE)).toEqual(RED);
+    const shares = Object.fromEntries(m.colours(BLUE).map(([c, share]) => [c.join(), share]));
+    expect(shares[RED.join()]).toBeCloseTo(0.5, 1);
+    expect(shares[BLUE.join()]).toBeCloseTo(0.5, 1);
+  });
+
+  it('is recognised in a save made before mixed colours counted', () => {
+    const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    wall.repairDone = wall.cleanDone = true;
+    wall.mask.settle(Channel.Dirt, 255);
+    wall.mask.stamp(Channel.Paint, stamp({ x: wall.width / 4, rx: wall.width / 4, ry: 9 }));
+    wall.mask.bakePaint(RED);
+    wall.paint = BLUE;
+    wall.mask.stamp(Channel.Paint, stamp({ x: wall.width * 0.75, rx: wall.width / 4 + 0.02, ry: 9 }));
+    const old = { ...captureSurface(wall), unmarked: true as const };
+    for (let i = 3; i < old.base.length; i += 4) old.base[i] = 255;
+    const again = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    restoreSurface(again, old);
+    expect(again.paintDone).toBe(true);
+    expect(again.mask.colours(BLUE).filter(([, share]) => share > 0.4)).toHaveLength(2);
+    // A wall nobody touched stays bare.
+    const bare = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    restoreSurface(bare, { ...captureSurface(buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!), unmarked: true });
+    expect(bare.mask.paintProgress()).toBe(0);
+  });
+
+  const at = (m: SurfaceMask, i: number) => [...m.base.subarray((128 * MASK_SIZE + i) * 4, (128 * MASK_SIZE + i) * 4 + 4)];
+  /** Red over the left half, with a gap at 60 whose rim is only partly covered. */
+  const rimmed = () => {
+    const m = new SurfaceMask(2, 2, [150, 150, 140]);
+    m.stamp(Channel.Paint, stamp({ x: 0.5, y: 1, rx: 0.5, ry: 4 }));
+    for (let j = 125; j <= 131; j++) for (let i = 57; i <= 63; i++) m.data[(j * MASK_SIZE + i) * 4 + 1] = j === 128 && i === 60 ? 0 : i % 2 ? 100 : 135;
+    m.bakePaint(RED);
+    return m;
+  };
+
+  it('keeps faint paint on show when the colour changes', () => {
+    const m = rimmed();
+    expect(at(m, 59)[0]).toBeGreaterThan(150);
+    expect(at(m, 59)[0]).toBeLessThan(200);
+  });
+
+  it('fills a gap with the pure colour, not with its pale rim', () => {
+    const m = rimmed();
+    m.closeGaps();
+    for (let i = 57; i <= 63; i++) expect(at(m, i).slice(0, 3)).toEqual(RED);
+  });
+
+  it('does the same on a wall from an older save, and keeps a small dab of another colour', () => {
+    const m = rimmed();
+    m.base.set(BLUE, (30 * MASK_SIZE + 30) * 4);
+    for (let i = 3; i < m.base.length; i += 4) m.base[i] = 255; // nothing was marked back then
+    m.recognisePaint();
+    m.closeGaps();
+    for (let i = 57; i <= 63; i++) expect(at(m, i).slice(0, 3)).toEqual(RED);
+    expect([...m.base.subarray((30 * MASK_SIZE + 30) * 4, (30 * MASK_SIZE + 30) * 4 + 3)]).toEqual(BLUE);
+  });
+
+  it('firms up soft edges next to the paint still fresh', () => {
+    const m = make();
+    m.base.set([100, 70, 70, 253], (128 * MASK_SIZE + 200) * 4);
+    m.closeGaps();
+    expect(m.paintProgress()).toBe(1);
+    expect(colourAt(m, (200.5 / 256) * 2, 1.004, BLUE)).toEqual(BLUE);
+  });
+
+  it('keeps light paint of the current colour when it finishes', () => {
+    const m = new SurfaceMask(2, 2, [150, 150, 140]);
+    m.stamp(Channel.Paint, stamp({ x: 1, y: 1, rx: 1.2, ry: 4 }));
+    m.bakePaint(RED);
+    for (let i = 100; i < 104; i++) {
+      m.base.set([150, 150, 140, 255], (128 * MASK_SIZE + i) * 4);
+      m.data[(128 * MASK_SIZE + i) * 4 + 1] = 150;
+    }
+    m.closeGaps();
+    for (let i = 100; i < 104; i++) expect(m.data[(128 * MASK_SIZE + i) * 4 + 1]).toBe(255);
+  });
+
+  it('hangs a strip that was left out in one piece, and no paper on a painted band', () => {
+    const m = new SurfaceMask(6.4, 3, [150, 150, 140]);
+    m.hang(0, 1, 1);
+    m.hang(1.5, 4.9, 2);
+    m.stamp(Channel.Paint, stamp({ x: 4, y: 0.5, rx: 1, ry: 0.3 }));
+    m.bakePaint(RED);
+    m.base.set([170, 70, 60, 253], (43 * MASK_SIZE + 160) * 4); // a soft edge beside fresh blue
+    m.data[(43 * MASK_SIZE + 161) * 4 + 1] = 255;
+    m.hangRest(3);
+    for (let i = 41; i < 59; i++) expect(at(m, i)[3]).toBe(3);
+    expect(at(m, 38)[3]).toBe(1);
+    expect(at(m, 62)[3]).toBe(2);
+    expect(m.base[(43 * MASK_SIZE + 160) * 4 + 3]).toBeGreaterThanOrEqual(253);
+    expect(m.paintProgress()).toBe(1);
+  });
+
+  it('leaves light strokes on a finished wall alone on undo and on a change of colour', () => {
+    const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    wall.repairDone = wall.cleanDone = wall.paintDone = true;
+    wall.mask.settle(Channel.Dirt, 255);
+    wall.mask.settle(Channel.Paint, 255);
+    wall.mask.bakePaint(RED);
+    wall.paint = BLUE;
+    wall.mask.data[(128 * MASK_SIZE + 60) * 4 + 1] = 140;
+    restoreSurface(wall, captureSurface(wall));
+    expect(wall.mask.data[(128 * MASK_SIZE + 60) * 4 + 1]).toBe(140);
+  });
+
+  it('older saves: faint paint is still to be painted, and a wall caught finishing ends in its one colour', () => {
+    const m = rimmed();
+    for (let i = 3; i < m.base.length; i += 4) m.base[i] = 255;
+    m.recognisePaint();
+    expect(at(m, 59)[3]).toBe(255); // under half covered
+    expect(at(m, 58)[3]).toBe(253);
+    const wall = () => buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    const a = wall();
+    a.repairDone = a.cleanDone = a.paintDone = true;
+    a.paint = BLUE;
+    a.mask.settle(Channel.Paint, 255);
+    a.mask.base.set(RED, (128 * MASK_SIZE + 60) * 4);
+    a.mask.data[(128 * MASK_SIZE + 60) * 4 + 1] = 20;
+    const b = wall();
+    restoreSurface(b, { ...captureSurface(a), unmarked: true });
+    expect(b.mask.data[(128 * MASK_SIZE + 60) * 4 + 1]).toBe(255);
+  });
+
+  it('a dab in a missing strip stays, and the strip still counts as missing', () => {
+    const m = new SurfaceMask(6.4, 3, [150, 150, 140]);
+    m.hang(0, 1, 1);
+    m.hang(1.5, 4.9, 2);
+    m.stamp(Channel.Paint, stamp({ x: 1.25, y: 0.5, rx: 0.06, ry: 0.06 }));
+    expect(m.missingStrips()).toEqual([[40, 60]]);
+    m.hangRest(3);
+    for (const i of [41, 58]) expect(at(m, i)[3]).toBe(3);
+    expect(m.data[(43 * MASK_SIZE + 50) * 4 + 1]).toBeGreaterThan(200);
+    expect(m.paintProgress()).toBe(1);
+  });
+
+  it('a bare gap between painted parts is painted, not papered', () => {
+    const m = new SurfaceMask(6.4, 3, [150, 150, 140]);
+    m.stamp(Channel.Paint, stamp({ x: 1, y: 1, rx: 1.2, ry: 9 }));
+    m.stamp(Channel.Paint, stamp({ x: 4, y: 1, rx: 1.4, ry: 9 }));
+    m.hang(5.4, 1, 2);
+    m.hangRest(2);
+    expect(at(m, 96)[3]).toBe(255);
+    expect(m.data[(128 * MASK_SIZE + 96) * 4 + 1]).toBe(255);
+  });
+
+  it('older saves: a papered wall keeps its earlier dabs, and pale or similar paints are told apart', () => {
+    const wall = () => buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    const a = wall();
+    a.repairDone = a.cleanDone = a.paintDone = true;
+    a.paint = BLUE;
+    a.mask.hang(0, a.width, 2);
+    a.mask.base.set([...RED, 255], (128 * MASK_SIZE + 60) * 4);
+    const b = wall();
+    restoreSurface(b, { ...captureSurface(a), unmarked: true });
+    expect(at(b.mask, 60)).toEqual([...RED, 254]);
+    expect(b.mask.data[(128 * MASK_SIZE + 60) * 4 + 1]).toBe(0);
+
+    const m = new SurfaceMask(2, 2, [150, 150, 140]);
+    for (let k = 0; k < MASK_SIZE * 100; k++) m.base.set(k < MASK_SIZE * 50 ? [50, 50, 47] : [110, 110, 103], k * 4);
+    m.base.set([225, 225, 210], (128 * MASK_SIZE + 60) * 4); // lighter than the wall
+    m.base.set([114, 114, 107], (128 * MASK_SIZE + 61) * 4); // nearly all of the paler paint
+    m.recognisePaint();
+    expect(at(m, 60)[3]).toBe(254);
+    expect(at(m, 61)[3]).toBe(253);
+  });
+
+  it('is never finished by undo', () => {
+    const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    wall.repairDone = wall.cleanDone = true;
+    wall.mask.hang(0, wall.width * 0.96, 2);
+    restoreSurface(wall, captureSurface(wall));
+    expect(wall.paintDone).toBe(false);
+    expect(wall.mask.paintProgress()).toBeLessThan(1);
+  });
 });
 
 it('a dab of new colour on a papered wall does not finish the wall again', () => {

@@ -72,7 +72,8 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
     return [...groups.values()];
   };
   const wallsOf = (c: WishContext) => c.surfaces.filter((s) => s.kind === 'wall' && s.paintDone);
-  const wallHue = (s: Surface) => (s.paint && s.mask.paperShare() < 0.5 ? hueOf(s.paint) : null);
+  /** How much of a wall is painted in shades of one colour. */
+  const hueShare = (s: Surface, hue: string) => s.mask.colours(s.paint).reduce((sum, [c, share]) => (hueOf(c) === hue ? sum + share : sum), 0);
 
   const books = Math.min(8, Math.floor(n('book') * 0.7));
   const gallery = Math.min(4, kind('wall'));
@@ -117,7 +118,7 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
       id: 'corner', when: n('plant') > 0, text: 'Cho một góc phòng có cây xanh',
       met: (c) => tagged(c, 'plant').some((p) => {
         const at = c.items.stand(p);
-        return Math.min(at.x, W - at.x) <= 0.6 && Math.min(at.y, D - at.y) <= 0.6;
+        return !c.items.isOutside(at.x, at.y) && Math.min(at.x, W - at.x) <= 0.6 && Math.min(at.y, D - at.y) <= 0.6;
       }),
     },
     {
@@ -138,7 +139,7 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
       met: (c) => tagged(c, 'bed').some((b) => {
         const d = c.items.def(b).d / 2;
         const [x, y] = [b.x - Math.sin(b.rot) * d, b.y + Math.cos(b.rot) * d];
-        return Math.min(x, y, W - x, D - y) <= 0.12;
+        return !c.items.isOutside(b.x, b.y) && Math.min(x, y, W - x, D - y) <= 0.12;
       }),
     },
     { id: 'bedside', when: n('bed') > 0 && n('lamp') > 0, text: 'Có đèn ngủ cạnh giường', met: near('lamp', 'bed', 1.5) },
@@ -159,8 +160,8 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
       }),
     },
     { id: 'paper', when: true, text: 'Dán giấy kín ít nhất một bức tường', met: (c) => c.surfaces.some((s) => s.kind === 'wall' && s.mask.paperShare() >= 0.9) },
-    { id: 'twotone', when: true, text: 'Dùng ít nhất hai màu sơn khác nhau cho tường', met: (c) => new Set(wallsOf(c).filter((s) => s.paint && s.mask.paperShare() < 0.5).map((s) => s.paint!.join())).size >= 2 },
-    { id: `wall-${wallColour.id}`, when: true, text: `Có một bức tường màu ${wallColour.name}`, met: (c) => wallsOf(c).some((s) => wallHue(s) === wallColour.id) },
+    { id: 'twotone', when: true, text: 'Dùng ít nhất hai màu sơn khác nhau cho tường', met: (c) => new Set(wallsOf(c).flatMap((s) => s.mask.colours(s.paint).filter(([, share]) => share >= 0.1).map(([col]) => col.join()))).size >= 2 },
+    { id: `wall-${wallColour.id}`, when: true, text: `Có một bức tường màu ${wallColour.name}`, met: (c) => wallsOf(c).some((s) => hueShare(s, wallColour.id) >= 0.5) },
     { id: 'floors', when: true, text: 'Lát sàn phối hai mẫu khác nhau', met: (c) => c.surfaces.find((s) => s.kind === 'floor')!.mask.floorPatterns(0.12) >= 2 },
     { id: 'dye', when: true, text: `Sơn lại ${dyes} món đồ`, met: (c) => c.items.placed.filter((p) => p.color).length >= dyes },
     { id: `dye-${dyeColour.id}`, when: true, text: `Có một món đồ được sơn màu ${dyeColour.name}`, met: (c) => c.items.placed.some((p) => p.color && hueOf(rgb(p.color)) === dyeColour.id) },

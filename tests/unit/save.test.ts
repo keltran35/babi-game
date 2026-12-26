@@ -88,6 +88,17 @@ describe('save', () => {
     expect([...data.surfaces.floor!.base.slice(0, 8)]).toEqual([3, 255, 255, 255, 0, 0, 0, 255]);
   });
 
+  it('upgrades version 4: walls are to be looked over for earlier colours', () => {
+    const v4 = make();
+    v4.meta.schemaVersion = 4;
+    const data = readSave(v4);
+    expect(data.meta.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(data.surfaces.south!.unmarked).toBe(true);
+    const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
+    restoreSurface(wall, data.surfaces.south!);
+    expect(captureSurface(wall).unmarked).toBeUndefined();
+  });
+
   it('refuses newer and damaged saves', () => {
     const reason = (raw: unknown) => {
       try {

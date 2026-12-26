@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { box, deliver, drag, placed, ready, still, type P3, type W } from './helpers';
+import { box, deliver, drag, layFloor, placed, ready, still, type P3, type W } from './helpers';
 
 let errors: string[];
 test.beforeEach(async ({ page }) => {
@@ -187,4 +187,42 @@ test('saving survives a dropped connection, a failed import, and a save made jus
   await ready(page);
   expect((await placed(page)).map((p) => p.item)).toEqual(['chair']);
   expect(await page.evaluate(() => (window as unknown as W).__game.items.openBoxes().length)).toBe(5);
+});
+
+test('a stool carried out of the shop stands on the pavement and is still there next time', async ({ page }, info) => {
+  await page.goto('/?room=pho&debug');
+  await ready(page);
+  await deliver(page, false);
+  await layFloor(page);
+  await still(page);
+  await drag(page, [await box(page, 'c'), [3, 1, 0], [3, -1, 0]]);
+  await still(page);
+  await page.screenshot({ path: info.outputPath('pavement.png') });
+  const out = (await placed(page)).filter((p) => p.y < 0);
+  expect(out).toHaveLength(1);
+  expect(out[0]).toMatchObject({ item: 'p-stool', on: 'floor' });
+  await page.evaluate(() => (window as unknown as W).__save.flush());
+  await page.reload();
+  await ready(page);
+  expect((await placed(page)).filter((p) => p.y < 0)).toEqual(out);
+});
+
+test('things on the pavement cannot be grabbed through the front wall', async ({ page }) => {
+  await page.goto('/?room=pho&debug');
+  await ready(page);
+  const grabs = await page.evaluate(async () => {
+    const g = (window as unknown as W).__game;
+    g.items.restore({ trash: [], stored: [], placed: [{ uid: 'x:1', item: 't-fridge', on: 'floor', x: 0.4, y: -0.7, rot: 0, level: 0 }, { uid: 'x:2', item: 't-fridge', on: 'floor', x: 3, y: -0.7, rot: 0, level: 0 }] });
+    g.hand.select(null);
+    const view = (g as unknown as { itemsView: { pick(ray: unknown): { uid: string } | null; positionOf(uid: string): { x: number; y: number; z: number } } }).itemsView;
+    const cam = g.stage.camera.position;
+    const ray = (from: number[], uid: string) => {
+      const at = view.positionOf(uid);
+      const origin = cam.clone().set(from[0]!, from[1]!, from[2]!);
+      return view.pick({ origin, direction: cam.clone().set(at.x, 1, at.z).sub(origin).normalize() })?.uid ?? null;
+    };
+    const side = (g.level.room.width) / 2;
+    return [ray([0.4 - side, 2.5, -2], 'x:1'), ray([3 - side, 2.5, -2], 'x:2'), ray([0.4 - side, 5, 8], 'x:1')];
+  });
+  expect(grabs).toEqual([null, 'x:2', 'x:1']); // behind the pillar, through the opening, from the street
 });

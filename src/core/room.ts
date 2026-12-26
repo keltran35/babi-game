@@ -1,3 +1,4 @@
+import { openingOf, type Opening } from './openings';
 import { SurfaceMask, type Damage, type Rgb } from './surfaceMask';
 
 export type Vec3 = readonly [number, number, number];
@@ -61,6 +62,9 @@ export interface LevelDef {
   boxes: { id: string; label: string; x: number; y: number; items: string[] }[];
 }
 
+/** Share of a surface after which the game finishes the rest by itself. */
+export const FINISH_AT = 0.95;
+
 /** A flat rectangle in the world: `origin` is its u=0,v=0 corner and u × v = normal. */
 export interface Surface {
   id: string;
@@ -77,6 +81,8 @@ export interface Surface {
   /** Colour of the fresh paint layer. */
   paint: Rgb | null;
   damage: Damage | null;
+  /** The door in this wall. */
+  opening: Opening | null;
   repairDone: boolean;
   cleanDone: boolean;
   /** Walls: painted or papered. Floor: newly laid. */
@@ -106,7 +112,7 @@ export function buildSurfaces(level: LevelDef): Surface[] {
   ): Surface => ({
     id, kind, parent, origin, u, v, normal, width, height,
     mask: new SurfaceMask(width, height, color),
-    paint: null, damage: null, repairDone: true, cleanDone: false, paintDone: false,
+    paint: null, damage: null, opening: null, repairDone: true, cleanDone: false, paintDone: false,
   });
   const wall = hexToRgb(level.wallColor);
   const white: Rgb = [255, 255, 255];
@@ -129,6 +135,12 @@ export function buildSurfaces(level: LevelDef): Surface[] {
       make(`glass${i}`, 'glass', host.id, [at(0), at(1), at(2)], host.u, host.v, host.normal, w.w, w.h, white),
     );
   });
+  const opening = openingOf(level);
+  const host = opening && surfaces.find((s) => s.id === opening.wall);
+  if (host) {
+    host.opening = opening;
+    host.mask.exclude(opening.x, 0, opening.w, opening.h);
+  }
   surfaces.forEach((s, i) => s.mask.fillDirt(level.seed + i * 101, s.kind === 'glass' ? 0.8 : 0.95));
   surfaces.forEach((s, i) => {
     const damage = s.kind === 'wall' ? level.damage?.[s.id] : undefined;
@@ -136,6 +148,7 @@ export function buildSurfaces(level: LevelDef): Surface[] {
     s.damage = damage;
     s.repairDone = false;
     s.mask.breakUp(damage, level.seed + 13 + i * 37);
+    s.repairDone = s.mask.repairProgress() === 1; // every crack was where the door is
   });
   return surfaces;
 }
@@ -153,12 +166,15 @@ export function hitPlane(s: Surface, from: Vec3, dir: Vec3): SurfaceHit | null {
   return { surface: s, x: dot(p, s.u), y: dot(p, s.v), distance };
 }
 
+/** Nothing there: one looks straight through. */
+const inDoorway = ({ opening: o }: Surface, x: number, y: number) => o !== null && o.through && x > o.x && x < o.x + o.w && y < o.h;
+
 /** Nearest front-facing surface under the ray. Walls hidden from the camera face away, so they never match. */
 export function pickSurface(surfaces: readonly Surface[], from: Vec3, dir: Vec3): SurfaceHit | null {
   let best: SurfaceHit | null = null;
   for (const s of surfaces) {
     const hit = hitPlane(s, from, dir);
-    if (!hit || hit.x < 0 || hit.y < 0 || hit.x > s.width || hit.y > s.height) continue;
+    if (!hit || hit.x < 0 || hit.y < 0 || hit.x > s.width || hit.y > s.height || inDoorway(s, hit.x, hit.y)) continue;
     if (!best || hit.distance < best.distance) best = hit;
   }
   return best;

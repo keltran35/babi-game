@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const clamp = THREE.MathUtils.clamp;
 
-/** Damped orbit around the room centre. */
+/** Damped orbit around the middle of what there is to see; `x` and `z` say how far that is from the room's own. */
 export class CameraRig {
   private yaw = 0.62;
   private pitch = 0.62;
@@ -19,10 +19,10 @@ export class CameraRig {
   private readonly side = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
 
-  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly room: { width: number; depth: number; height: number }) {
+  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly room: { width: number; depth: number; height: number; x?: number; z?: number }) {
     this.home = this.dist = this.tDist = 14.5 * Math.max(Math.hypot(room.width, room.depth) / 6.4, room.height / 2.8);
     this.far = this.dist * 1.25;
-    this.centre = new THREE.Vector3(0, room.height * 0.34, 0);
+    this.centre = new THREE.Vector3(room.x ?? 0, room.height * 0.34, room.z ?? 0);
     this.target = this.centre.clone();
     this.tTarget = this.centre.clone();
     this.apply();
