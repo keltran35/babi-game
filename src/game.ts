@@ -273,31 +273,32 @@ export class Game {
   /** The room now, and as it was found: rebuilt from the level, so nothing had to be kept. */
   takePhoto(): Shots {
     this.hand.select(null);
+    this.emitActions();
     this.brush.hover(null);
     this.drawTool();
     this.itemsView.update(0);
     this.specks.points.visible = false;
     this.sfx.shutter();
-    const after = this.stage.picture(1500, 1000);
-    const square = this.stage.picture(900, 900, 1.2);
-
-    const surfaces = buildSurfaces(this.level);
-    if (this.sound) for (const s of surfaces) s.mask.settle(Channel.Damage, 255);
-    const room = new RoomView(this.level, surfaces);
-    const items = new ItemsView(new RoomItems(this.level, surfaces, this.catalog), surfaces);
-    const day = lightAt('day', this.level.look);
-    room.views.forEach((v) => v.sync());
-    room.updateVisibility(this.stage.camera.position);
-    room.setSky(day.sky);
-    items.update(0);
-    this.room.group.visible = this.itemsView.group.visible = false;
-    this.stage.scene.add(room.group, items.group);
-    this.stage.setLight(day);
+    const found: { room?: RoomView; items?: ItemsView } = {};
     try {
+      const after = this.stage.picture(1500, 1000);
+      const square = this.stage.picture(900, 900, 1.2);
+      const surfaces = buildSurfaces(this.level);
+      if (this.sound) for (const s of surfaces) s.mask.settle(Channel.Damage, 255);
+      const room = (found.room = new RoomView(this.level, surfaces));
+      const items = (found.items = new ItemsView(new RoomItems(this.level, surfaces, this.catalog), surfaces));
+      const day = lightAt('day', this.level.look);
+      room.views.forEach((v) => v.sync());
+      room.updateVisibility(this.stage.camera.position);
+      room.setSky(day.sky);
+      items.update(0);
+      this.room.group.visible = this.itemsView.group.visible = false;
+      this.stage.scene.add(room.group, items.group);
+      this.stage.setLight(day);
       return { after, pair: { before: this.stage.picture(900, 900, 1.2), after: square } };
     } finally {
-      room.dispose();
-      items.dispose();
+      found.room?.dispose();
+      found.items?.dispose();
       this.room.group.visible = this.itemsView.group.visible = true;
       this.applyLight();
       this.stage.restore();
@@ -576,9 +577,9 @@ export class Game {
     this.sfx.chime();
   }
 
-  /** Lamplight needs its own shaders: built ahead, or the first evening would freeze for a second or two. */
+  /** Lamplight and daylight need shaders of their own: built ahead, or the first change would freeze for a second or two. */
   private warmLamps(): void {
-    this.itemsView.lamps.whileLit(() => this.stage.prepare());
+    this.itemsView.lamps.eachWay(() => this.stage.prepare());
   }
 
   private applyLight(): void {

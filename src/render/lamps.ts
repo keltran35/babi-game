@@ -38,11 +38,13 @@ export class Lamps {
     this.lit = v;
   }
 
-  /** Runs `job` as if the lamps were on. */
-  whileLit(job: () => void): void {
+  /** Runs `job` once as if the lamps were off and once as if they were on. */
+  eachWay(job: () => void): void {
     const was = this.group.visible;
-    this.group.visible = true;
-    job();
+    for (const on of [false, true]) {
+      this.group.visible = on;
+      job();
+    }
     this.group.visible = was;
   }
 

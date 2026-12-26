@@ -9,6 +9,8 @@ export class Music {
   private n = 0;
   private next = 0;
   private timer = 0;
+  /** Everything queued since the last start; cut off as one, or it would play over the next start. */
+  private run: GainNode | null = null;
   time: TimeOfDay = 'day';
 
   constructor(private readonly ctx: BaseAudioContext, private readonly out: AudioNode, private readonly seed: number, private readonly scale: Scale) {}
@@ -22,6 +24,8 @@ export class Music {
   stop(): void {
     clearInterval(this.timer);
     this.timer = 0;
+    this.run?.disconnect();
+    this.run = null;
   }
 
   /** Queues whole bars until `until`. */
@@ -75,7 +79,8 @@ export class Music {
     g.gain.setValueAtTime(0, at);
     g.gain.linearRampToValueAtTime(volume, at + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(attack + 0.02, length));
-    o.connect(g).connect(this.out);
+    if (!this.run) (this.run = this.ctx.createGain()).connect(this.out);
+    o.connect(g).connect(this.run);
     o.start(at);
     o.stop(at + Math.max(attack + 0.02, length) + 0.02);
   }

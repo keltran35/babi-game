@@ -42,7 +42,7 @@ html, body {
 .bar[data-id='furnish'] i { background: #b47a9b; }
 .bar[data-id='floor'] i { background: #8a7f6a; }
 
-.toast { position: absolute; left: 50%; bottom: 40px; transform: translate(-50%, 16px); opacity: 0; transition: .25s; background: #4b3426; color: #fff8ec; padding: 12px 22px; border-radius: 22px; font-weight: 600; max-width: 80%; text-align: center; }
+.toast { z-index: 6; position: absolute; left: 50%; bottom: 40px; transform: translate(-50%, 16px); opacity: 0; transition: .25s; background: #4b3426; color: #fff8ec; padding: 12px 22px; border-radius: 22px; font-weight: 600; max-width: 80%; text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .prompts { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); display: grid; gap: 10px; }
 .prompt { pointer-events: auto; background: var(--card); padding: 10px 12px 10px 20px; border-radius: 22px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 20px #7a4a3440; }

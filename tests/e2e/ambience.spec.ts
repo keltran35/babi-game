@@ -48,6 +48,9 @@ test('a photo shows before and after, saves, and leaves the room as it was', asy
     const c = g.stage.renderer.domElement;
     return { geometries: memory.geometries, children: g.stage.scene.children.length, size: [c.width, c.height], placed: g.items.placed.length, zoom: g.stage.camera.zoom, aspect: g.stage.camera.aspect };
   });
+  await page.evaluate(() => { const g = (window as unknown as W).__game; g.hand.select(g.items.placed[0]!.uid); (g as unknown as { emitActions(): void }).emitActions(); });
+  await expect(page.getByRole('button', { name: 'Đổi màu' })).toBeVisible();
+  await still(page);
   const before = await state();
   await page.getByRole('button', { name: 'Chụp ảnh' }).click();
   await expect(page.getByRole('img', { name: 'Ảnh trước và sau' })).toBeVisible();
@@ -70,6 +73,19 @@ test('a photo shows before and after, saves, and leaves the room as it was', asy
   await page.getByRole('button', { name: 'Chỉ căn phòng' }).click();
   await expect(page.getByRole('img', { name: 'Ảnh căn phòng' })).toBeVisible();
   await page.getByRole('button', { name: 'Đóng' }).click();
+  await expect(page.getByRole('button', { name: 'Đổi màu' })).toBeHidden(); // the selection went with the photo
+  await still(page);
+  expect(await state()).toEqual(before);
+
+  // A picture that cannot be made leaves the room alone and says so.
+  await page.evaluate(() => {
+    const { stage } = (window as unknown as W).__game;
+    const real = stage.picture.bind(stage);
+    let n = 0;
+    stage.picture = (...a) => { if (++n > 1) throw new Error('no memory'); return real(...a); };
+  });
+  await page.getByRole('button', { name: 'Chụp ảnh' }).click();
+  await expect(page.getByRole('status')).toContainText('Không lưu được ảnh');
   await still(page);
   expect(await state()).toEqual(before);
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stuffOf } from '../../src/audio/sfx';
+import { Music } from '../../src/audio/music';
 import catalog from '../../src/content/catalog.json';
 import type { ItemDef } from '../../src/core/items';
 import { BEATS, PLAY_BARS, REST_BARS, bar, hz } from '../../src/core/melody';
@@ -9,6 +10,17 @@ import * as THREE from 'three';
 const defs = catalog as ItemDef[];
 
 describe('music', () => {
+  it('silences what was queued when it stops, so tunes never overlap', () => {
+    const cut: string[] = [];
+    const node = (name = ''): object => ({ connect: (to: object) => to, disconnect: () => cut.push(name), start() {}, stop() {}, frequency: param, gain: param });
+    const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
+    const ctx = { currentTime: 0, createOscillator: () => node(), createGain: () => node('gain') } as unknown as BaseAudioContext;
+    const music = new Music(ctx, node() as AudioNode, 1, 'warm');
+    music.fill(5);
+    music.stop();
+    expect(cut).toEqual(['gain']);
+  });
+
   it('is the same for the same room and differs between rooms', () => {
     expect(bar(5, 7, 'warm')).toEqual(bar(5, 7, 'warm'));
     const tune = (seed: number) => Array.from({ length: 8 }, (_, n) => bar(n, seed, 'warm'));

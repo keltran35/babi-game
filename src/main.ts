@@ -118,7 +118,13 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
       if (next === 'night' && !game.hasLamp) hud.toast('Đặt vài chiếc đèn vào phòng để thắp sáng buổi tối');
     },
     photo: () => {
-      if (!game.busy) showPhoto(root, level, game.takePhoto(), () => hud.toast('Không lưu được ảnh'));
+      if (game.busy) return;
+      const failed = () => hud.toast('Không lưu được ảnh');
+      try {
+        showPhoto(root, level, game.takePhoto(), failed);
+      } catch {
+        failed(); // out of canvas memory
+      }
     },
     fingers: (m) => (game.router.fingerMode = m),
     undo: () => game.undo(),
