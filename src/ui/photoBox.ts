@@ -96,7 +96,7 @@ function singleCard(level: LevelDef, { after }: Shots): HTMLCanvasElement {
 function pairCard(level: LevelDef, { pair }: Shots): HTMLCanvasElement {
   const n = pair.after.width;
   // One above the other on an upright phone, where side by side would be tiny.
-  const stacked = innerWidth < innerHeight && innerWidth <= 640;
+  const stacked = innerWidth < innerHeight && innerWidth <= 500;
   const [out, g] = stacked ? card(n + 80, n * 2 + 184, level) : card(n * 2 + 104, n + 160, level);
   picture(g, pair.before, 40, 40, 'Trước');
   if (stacked) picture(g, pair.after, 40, 64 + n, 'Sau');

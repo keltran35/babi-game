@@ -78,3 +78,12 @@
 | Một mẫu piano tải lỗi thì mất nhạc cả buổi | Sửa: lần chạm sau tự tải lại, có e2e |
 | Tiếng vang lặp mỗi 0,24 giây vì hàm ngẫu nhiên tràn số | Sửa, tạo lại mẫu |
 | Hai test e2e chỉ trượt trên máy CI | Sửa: so sánh số thực có sai số, bỏ ảnh chụp không dùng |
+
+## Điện thoại
+| Vấn đề | Xử lý |
+|---|---|
+| Trên iPhone, thanh công cụ che phòng, bảng tiến độ tràn và bị nút đè | Sửa: hai bố cục riêng cho máy dọc và máy ngang, có e2e ở 4 cỡ máy |
+| Hộp xác nhận "Chơi lại" nằm dưới menu Cài đặt | Sửa, có e2e |
+| Ảnh phòng ngoài menu bị cắt trên dưới khi chụp từ máy dọc | Sửa |
+| Zoom sát sàn có thể đưa máy quay xuống dưới sàn | Sửa, có unit test |
+| iPad chia đôi màn hình bị chuyển sang bố cục điện thoại | Sửa, có e2e |

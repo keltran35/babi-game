@@ -61,6 +61,6 @@ Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt.
 - Ảnh "trước" được dựng lại từ dữ liệu phòng, không lưu gì thêm.
 
 ## Điện thoại
-- Hai bố cục trong `style.css`: máy dọc (`max-width: 640px`) và máy ngang (`max-height: 500px`). iPad không đổi, kể cả khi chia đôi màn hình; ô hẹp nhất dùng bố cục máy dọc.
+- Hai bố cục trong `style.css`: máy dọc (`max-width: 500px`) và máy ngang (`max-height: 500px`). iPad không đổi, kể cả khi chia đôi màn hình; chỉ ô hẹp nhất (Slide Over) dùng bố cục máy dọc.
 - `Hud.arrange()` đo phần màn hình còn trống mỗi khi khay mở, đóng hay đổi cỡ, rồi `Stage.aim()` dời và thu nhỏ phòng cho vừa. Không dời giữa lúc đang kéo nét.
 - Chụm hai ngón thì phóng vào chỗ hai ngón; thu ra thì phòng tự về giữa.

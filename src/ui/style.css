@@ -44,7 +44,7 @@ html, body {
 
 .toast { z-index: 6; position: absolute; left: 50%; bottom: 40px; transform: translate(-50%, 16px); opacity: 0; transition: .25s; background: #4b3426; color: #fff8ec; padding: 12px 22px; border-radius: 22px; font-weight: 600; max-width: 80%; text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
-.prompts { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); display: grid; gap: 10px; }
+.prompts { z-index: 3; position: absolute; left: 50%; top: 110px; transform: translateX(-50%); display: grid; gap: 10px; }
 .prompt { pointer-events: auto; background: var(--card); padding: 10px 12px 10px 20px; border-radius: 22px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 20px #7a4a3440; }
 .prompt button { margin-left: 10px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 16px; background: #f0c465; font-weight: 700; }
 .prompt .later { background: none; }
@@ -126,7 +126,7 @@ html, body {
 @media (prefers-reduced-motion: reduce) { .photo { animation: none; } }
 
 /* Phones, both ways up. Everything shrinks to finger size and keeps to the edges; hud.ts centres the room in what is left. */
-@media (max-width: 640px) and (min-height: 501px), (max-height: 500px) {
+@media (max-width: 500px) and (min-height: 501px), (max-height: 500px) {
   .sidebar { gap: 5px; top: max(8px, env(safe-area-inset-top)); }
   .sidebar > .btn { width: 44px; min-width: 40px; flex: none; height: 44px; border-radius: 14px; gap: 0; }
   .sidebar > .btn .icon { font-size: 21px; }
@@ -187,7 +187,7 @@ html, body {
 }
 
 /* Upright: buttons along the top, tools under the thumb, panels as a sheet above them. */
-@media (max-width: 640px) and (min-height: 501px) {
+@media (max-width: 500px) and (min-height: 501px) {
   .sidebar > .btn { width: min(44px, calc((100vw - 28px) / 7)); }
   #hud .sidebar { gap: 2px; left: 8px; right: 8px; flex-direction: row; justify-content: space-between; }
   .menu, [data-hand='left'] .menu { top: 52px; right: 0; left: auto; grid-template-columns: repeat(3, 68px); }

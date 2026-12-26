@@ -6,7 +6,7 @@ const FOV = 30;
 const MIN_ASPECT = 1.25;
 /** On a phone the buttons sit above and below, so the room may take nearly the whole width. */
 const PHONE_ASPECT = 1;
-const PHONE_WIDTH = 640;
+const PHONE_WIDTH = 500;
 
 /** Owns the WebGL renderer, lights and the draw-only-when-needed loop. */
 export class Stage {
@@ -97,6 +97,7 @@ export class Stage {
     const src = this.renderer.domElement;
     this.camera.zoom = 1;
     this.camera.clearViewOffset();
+    this.frameCamera(src.width / src.height, MIN_ASPECT); // the whole room has to fit the crop below
     this.renderer.render(this.scene, this.camera); // the buffer is only readable right after drawing
     const out = document.createElement('canvas');
     out.width = width;
@@ -105,7 +106,7 @@ export class Stage {
     const [w, h] = [width * scale, height * scale];
     out.getContext('2d')!.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, width, height);
     this.frame();
-    if (this.camera.view?.enabled) this.renderer.render(this.scene, this.camera); // never show the picture's view
+    this.renderer.render(this.scene, this.camera); // never show the picture's view
     return out.toDataURL('image/jpeg', 0.8);
   }
 

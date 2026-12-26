@@ -45,6 +45,7 @@ export class CameraRig {
     const { width, depth, height } = this.room;
     for (const [axis, half] of [['x', width / 2], ['y', height / 2], ['z', depth / 2]] as const)
       this.tTarget[axis] = this.centre[axis] + clamp(this.tTarget[axis] - this.centre[axis], -half * free, half * free);
+    this.tTarget.y = clamp(this.tTarget.y, Math.min(0.4, this.centre.y), height); // never low enough to look from under the floor
   }
 
   /** Returns true while the camera is still moving. */

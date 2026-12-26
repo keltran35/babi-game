@@ -43,7 +43,7 @@ export interface ActionState {
 }
 
 /** The same phone layouts as in style.css. */
-const TALL = '(max-width: 640px) and (min-height: 501px)';
+const TALL = '(max-width: 500px) and (min-height: 501px)';
 const WIDE = '(max-height: 500px)';
 const HAND_KEY = 'babi.hand';
 const SOUND_KEY = 'babi.sound';

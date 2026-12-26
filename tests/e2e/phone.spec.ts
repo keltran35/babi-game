@@ -81,6 +81,9 @@ for (const [name, width, height] of [['upright', 393, 720], ['small upright', 32
     await page.getByRole('button', { name: 'Tay', exact: true }).click();
     await page.getByRole('button', { name: 'Cài đặt' }).click();
     expect((await unreachable(page)).filter((b) => !b.includes('covered'))).toEqual([]);
+    await page.getByRole('button', { name: 'Chơi lại' }).click(); // the question is not under the menu it came from
+    await page.locator('.prompt .later').click();
+    await expect(page.locator('.prompt')).toHaveCount(0);
     await page.getByRole('button', { name: 'Nhạc' }).click();
     await page.getByRole('button', { name: 'Cài đặt' }).click();
     await page.getByRole('button', { name: /Nguyện vọng/ }).click();
@@ -129,4 +132,12 @@ test('one finger works, two fingers zoom to where they are and come back', async
   await pinch(60, 58, cx, cy);
   const back = await roomBox(page);
   expect(Math.abs((back.left + back.right) / 2 - (start.left + start.right) / 2)).toBeLessThan(25);
+});
+
+test('an iPad sharing its screen keeps the pen layout', async ({ page }) => {
+  await page.setViewportSize({ width: 561, height: 744 }); // half of an iPad mini
+  await page.goto('/?room=taphoa&debug');
+  await ready(page);
+  const bar = (await page.locator('.toolbar').boundingBox())!;
+  expect(bar.height).toBeGreaterThan(bar.width * 3);
 });
