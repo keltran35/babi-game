@@ -1,22 +1,44 @@
 import { Channel } from './core/surfaceMask';
 import { buildSurfaces, type LevelDef, type Surface } from './core/room';
+import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
+import { History } from './core/history';
+import { SCHEMA_VERSION, captureSurface, restoreSurface, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
 import { PointerRouter } from './input/router';
 import { PointerSource } from './input/pointerSource';
 import { Stage } from './render/stage';
 import { CameraRig } from './render/cameraRig';
 import { RoomView } from './render/roomView';
 import { ToolView } from './render/toolView';
-import { StrokeTool, type BrushPose, type Refusal, type ToolId } from './tools/strokeTool';
+import { ItemsView } from './render/itemsView';
+import { Aimer } from './tools/aimer';
+import { HandTool } from './tools/handTool';
+import { StrokeTool, type BrushId, type BrushPose, type Refusal } from './tools/strokeTool';
 import { Sfx } from './audio/sfx';
 
 const FINISH_AT = 0.95;
 const DRY_EVERY = 1 / 20;
+const HINT_SECONDS = 2.4;
+
+export type ToolId = 'hand' | BrushId;
+export type Step = 'trash' | 'clean' | 'paint' | 'furnish' | 'done';
+export type Notice = Refusal | 'no-room' | 'pull-from-box';
+const STEPS: readonly Step[] = ['trash', 'clean', 'paint', 'furnish', 'done'];
+export const STEP_TOOL: Record<Step, ToolId> = { trash: 'hand', clean: 'clean', paint: 'paint', furnish: 'hand', done: 'hand' };
+
+export type Progress = Record<Exclude<Step, 'done'>, number>;
 
 export interface GameEvents {
-  progress(clean: number, paint: number): void;
-  surfaceDone(kind: 'clean' | 'paint', s: Surface): void;
-  refused(why: Refusal): void;
+  progress(p: Progress): void;
+  surfaceDone(kind: BrushId, s: Surface): void;
+  /** The room reached a new step for the first time. */
+  step(step: Step): void;
+  notice(what: Notice): void;
+  unpacked(name: string): void;
   penDetected(): void;
+  /** Undo availability or selection changed. */
+  actions(a: { undo: boolean; redo: boolean; rotate: boolean }): void;
+  /** Something worth saving changed; no id = items only. */
+  dirty(surfaceId?: string): void;
 }
 
 interface Finishing {
@@ -28,31 +50,68 @@ interface Finishing {
 export class Game {
   readonly stage: Stage;
   readonly surfaces: Surface[];
+  readonly items: RoomItems;
   readonly router: PointerRouter;
   readonly source: PointerSource;
   readonly brush: StrokeTool;
+  readonly hand: HandTool;
   readonly sfx = new Sfx();
+  tool: ToolId = 'hand';
   /** Milliseconds of input + mask work in the last frame that had any. */
   inputMs = 0;
 
   private readonly rig: CameraRig;
   private readonly room: RoomView;
+  private readonly itemsView: ItemsView;
   private readonly toolView = new ToolView();
+  private readonly history = new History();
   private readonly finishing: Finishing[] = [];
   private readonly shines = new Map<Surface, number>();
+  /** Which tool owns the gesture in progress. */
+  private gesture: 'hand' | 'brush' | null = null;
+  private strokeBefore: SurfaceSave | null = null;
+  private step: Step;
   private pendingMs = 0;
   private dryClock = 0;
   private hintLeft = 0;
-  private shown: { pose: BrushPose; tool: ToolId; color: string } | null = null;
+  private shown: { pose: BrushPose; tool: BrushId; color: string } | null = null;
 
-  constructor(canvas: HTMLCanvasElement, level: LevelDef, private readonly on: GameEvents) {
+  constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, catalog: readonly ItemDef[], saved: SaveData | null, private readonly on: GameEvents) {
     this.surfaces = buildSurfaces(level);
+    this.items = new RoomItems(level, this.surfaces, catalog);
+    if (saved) this.load(saved);
+    this.step = this.currentStep();
+    this.tool = STEP_TOOL[this.step];
+
     this.stage = new Stage(canvas);
     this.rig = new CameraRig(this.stage.camera);
     this.room = new RoomView(level, this.surfaces);
-    this.stage.scene.add(this.room.group, this.toolView.group);
-    this.brush = new StrokeTool(this.surfaces, this.stage.camera, canvas);
-    this.brush.onRefused = on.refused;
+    this.itemsView = new ItemsView(this.items, this.surfaces);
+    this.stage.scene.add(this.room.group, this.itemsView.group, this.toolView.group);
+
+    const aimer = new Aimer(this.surfaces, this.stage.camera, canvas);
+    this.brush = new StrokeTool(aimer);
+    if (this.tool !== 'hand') this.brush.tool = this.tool;
+    this.brush.floorBlocked = () => this.items.trash.length > 0;
+    this.brush.onBegin = (s) => (this.strokeBefore = captureSurface(s));
+    this.brush.onRefused = (why) => {
+      this.sfx.refuse();
+      on.notice(why);
+    };
+    this.hand = new HandTool(this.items, this.itemsView, aimer, {
+      commit: (before) => this.commitItems(before),
+      collected: () => {
+        this.sfx.pop();
+        this.emitProgress();
+      },
+      unpacked: on.unpacked,
+      dropped: () => this.sfx.thud(),
+      noRoom: () => {
+        this.sfx.refuse();
+        on.notice('no-room');
+      },
+      boxTapped: () => on.notice('pull-from-box'),
+    });
 
     const timed = (work: () => void) => {
       const t = performance.now();
@@ -60,30 +119,41 @@ export class Game {
       this.pendingMs += performance.now() - t;
     };
     this.router = new PointerRouter({
-      strokeStart: (p) => timed(() => this.brush.start(p)),
-      strokeMove: (p) => timed(() => this.brush.move(p)),
-      strokeEnd: () => {
-        const s = this.brush.active;
-        this.brush.end();
-        if (s) this.checkDone(s);
-      },
-      hover: (p) => this.brush.hover(p),
+      strokeStart: (p) =>
+        timed(() => {
+          this.gesture = this.tool === 'hand' ? 'hand' : 'brush';
+          if (this.gesture === 'hand') this.hand.start(p);
+          else this.brush.start(p);
+        }),
+      strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand.move(p) : this.brush.move(p))),
+      strokeEnd: () => this.endGesture(),
+      hover: (p) => this.brush.hover(this.tool === 'hand' ? null : p),
       camera: (dx, dy, zoom) => this.rig.drag(dx, dy, zoom),
       penDetected: on.penDetected,
+      tap: (n) => (n === 2 ? this.undo() : n === 3 && this.redo()),
     });
     this.source = new PointerSource(
       canvas, this.router, () => this.sfx.unlock(), (zoom) => this.rig.drag(0, 0, zoom),
     );
     this.brush.pressureSupported = () => this.source.reading.pressureSupported;
     document.addEventListener('visibilitychange', () => this.sfx.setHidden(document.hidden));
-    this.room.updateVisibility(this.stage.camera.position);
+    this.updateVisibility();
     this.stage.onFrame = (dt) => this.frame(dt);
     this.emitProgress();
+    this.emitActions();
   }
 
   setTool(tool: ToolId): void {
-    this.brush.tool = tool;
+    this.tool = tool;
+    if (tool === 'hand') {
+      if (!this.gesture) this.brush.hover(null);
+    } else {
+      this.brush.tool = tool;
+      if (!this.hand.busy) this.hand.select(null);
+      this.stage.invalidate();
+    }
     this.sfx.tap();
+    this.emitActions();
   }
 
   setColor(hex: string): void {
@@ -91,9 +161,129 @@ export class Game {
     this.setTool('paint');
   }
 
-  /** Makes unfinished spots glow for a moment. */
+  undo(): void {
+    if (this.gesture || !this.history.undo()) return;
+    this.afterTimeTravel();
+  }
+
+  redo(): void {
+    if (this.gesture || !this.history.redo()) return;
+    this.afterTimeTravel();
+  }
+
+  rotate(): void {
+    this.hand.rotate();
+  }
+
+  /** Points out what is left to do with the current tool. */
   hint(): void {
-    this.hintLeft = 2.4;
+    if (this.tool === 'hand') this.itemsView.nudge();
+    else this.hintLeft = HINT_SECONDS;
+  }
+
+  get currentStepName(): Step {
+    return this.step;
+  }
+
+  captureMeta(): MetaSave {
+    return {
+      schemaVersion: SCHEMA_VERSION, levelId: this.level.id, savedAt: Date.now(),
+      items: this.hand.settled, delivered: this.items.delivered,
+    };
+  }
+
+  captureSurface(id: string): SurfaceSave {
+    return captureSurface(this.surfaces.find((s) => s.id === id)!);
+  }
+
+  captureAll(): SaveData {
+    return { meta: this.captureMeta(), surfaces: Object.fromEntries(this.surfaces.map((s) => [s.id, captureSurface(s)])) };
+  }
+
+  private load(saved: SaveData): void {
+    for (const s of this.surfaces) {
+      const from = saved.surfaces[s.id];
+      if (from) restoreSurface(s, from);
+    }
+    this.items.delivered = saved.meta.delivered;
+    this.items.restore(saved.meta.items);
+  }
+
+  private endGesture(): void {
+    const by = this.gesture;
+    this.gesture = null;
+    if (by === 'hand') this.hand.end();
+    else {
+      const s = this.brush.active;
+      this.brush.end();
+      if (s) {
+        this.checkDone(s);
+        if (this.brush.changed > 0 && this.strokeBefore) this.commitSurface(s, this.strokeBefore);
+      }
+      this.strokeBefore = null;
+    }
+    this.advance();
+    this.emitProgress();
+    this.emitActions();
+  }
+
+  private commitSurface(s: Surface, before: SurfaceSave): void {
+    let other = before;
+    this.history.push(() => {
+      this.finishNow(s);
+      const now = captureSurface(s);
+      restoreSurface(s, other);
+      other = now;
+      this.on.dirty(s.id);
+    });
+    this.on.dirty(s.id);
+  }
+
+  private commitItems(before: ItemsSnapshot): void {
+    let other = before;
+    this.history.push(() => {
+      const now = this.items.snapshot();
+      this.items.restore(other);
+      other = now;
+      this.hand.select(null);
+      this.on.dirty();
+    });
+    this.on.dirty();
+    this.advance();
+    this.emitProgress();
+    this.emitActions();
+  }
+
+  private afterTimeTravel(): void {
+    // Going back is not news; only announce steps the player reaches by playing.
+    this.step = this.currentStep();
+    this.updateVisibility();
+    this.sfx.tap();
+    this.stage.invalidate(true);
+    this.emitProgress();
+    this.emitActions();
+  }
+
+  private currentStep(): Step {
+    if (this.items.trash.length > 0) return 'trash';
+    if (this.surfaces.some((s) => !s.cleanDone)) return 'clean';
+    if (!this.items.delivered && this.surfaces.some((s) => s.kind === 'wall' && !s.paintDone)) return 'paint';
+    return this.items.placed.length < this.items.total ? 'furnish' : 'done';
+  }
+
+  private advance(): void {
+    const next = this.currentStep();
+    if (next === this.step) return;
+    const forward = STEPS.indexOf(next) > STEPS.indexOf(this.step);
+    this.step = next;
+    if (!forward) return;
+    if (next === 'furnish' && !this.items.delivered) {
+      this.items.delivered = true;
+      this.hand.select(null);
+      this.on.dirty();
+    }
+    if (next === 'done') this.sfx.chime();
+    this.on.step(next);
   }
 
   private frame(dt: number): void {
@@ -102,10 +292,14 @@ export class Game {
       this.pendingMs = 0;
     }
     if (this.rig.update(dt)) {
-      this.room.updateVisibility(this.stage.camera.position);
+      this.updateVisibility();
       this.stage.invalidate();
     }
     this.animateSurfaces(dt);
+    if (this.itemsView.update(dt)) {
+      this.itemsView.updateVisibility((id) => this.room.isWallVisible(id));
+      this.stage.invalidate(true);
+    }
 
     const active = this.brush.active;
     this.sfx.stroke(this.brush.currentTool, active && dt > 0 ? this.brush.travelled / dt : 0, this.brush.pose?.press ?? 0);
@@ -119,6 +313,11 @@ export class Game {
       this.emitProgress();
     }
     this.drawTool();
+  }
+
+  private updateVisibility(): void {
+    this.room.updateVisibility(this.stage.camera.position);
+    this.itemsView.updateVisibility((id) => this.room.isWallVisible(id));
   }
 
   private animateSurfaces(dt: number): void {
@@ -141,7 +340,7 @@ export class Game {
     }
     if (this.hintLeft > 0) {
       this.hintLeft = Math.max(0, this.hintLeft - dt);
-      const glow = this.hintLeft > 0 ? 0.5 - 0.5 * Math.cos((2.4 - this.hintLeft) * 5.236) : 0;
+      const glow = this.hintLeft > 0 ? 0.5 - 0.5 * Math.cos((HINT_SECONDS - this.hintLeft) * 5.236) : 0;
       const painting = this.brush.tool === 'paint';
       for (const v of this.room.views) {
         const relevant = painting ? v.surface.kind === 'wall' && !v.surface.paintDone : !v.surface.cleanDone;
@@ -167,6 +366,13 @@ export class Game {
     this.finishing.push({ surface, channel });
     this.shines.set(surface, -0.2);
     this.sfx.chime();
+  }
+
+  /** Completes a running auto-finish at once, so undo sees a stable state. */
+  private finishNow(s: Surface): void {
+    for (let i = this.finishing.length - 1; i >= 0; i--) if (this.finishing[i]!.surface === s) this.finishing.splice(i, 1);
+    if (s.cleanDone) s.mask.settle(Channel.Dirt, 255);
+    if (s.paintDone) s.mask.settle(Channel.Paint, 255);
   }
 
   private drawTool(): void {
@@ -197,7 +403,14 @@ export class Game {
       paint += area * (s.paintDone ? 1 : s.mask.paintProgress());
       paintArea += area;
     }
-    this.on.progress(clean / cleanArea, paint / paintArea);
+    this.on.progress({
+      trash: this.items.trashProgress, clean: clean / cleanArea, paint: paint / paintArea,
+      furnish: this.items.placed.length / this.items.total,
+    });
+  }
+
+  private emitActions(): void {
+    this.on.actions({ undo: this.history.canUndo, redo: this.history.canRedo, rotate: this.tool === 'hand' && this.hand.canRotate() });
   }
 
   private view(s: Surface) {

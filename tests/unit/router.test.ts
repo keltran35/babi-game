@@ -16,6 +16,7 @@ beforeEach(() => {
     hover: (s) => log.push(s ? 'hover' : 'leave'),
     camera: (dx, dy, z) => log.push(`cam:${dx},${dy},${z.toFixed(2)}`),
     penDetected: () => log.push('pen!'),
+    tap: (n) => log.push(`tap${n}`),
   });
 });
 
@@ -92,6 +93,29 @@ describe('fingers only', () => {
     r.up(at(2, 'touch', 240, 0));
     r.move(at(1, 'touch', 50, 0));
     expect(log).toEqual(['cam:60,0,2.00']);
+  });
+});
+
+describe('multi-finger tap', () => {
+  const tap = (n: number, move = 0, hold = 100) => {
+    for (let i = 0; i < n; i++) r.down(at(10 + i, 'touch', i * 80, 0, 5000 + i * 10));
+    if (move) for (let i = 0; i < n; i++) r.move(at(10 + i, 'touch', i * 80 + move, 0, 5050));
+    for (let i = 0; i < n; i++) r.up(at(10 + i, 'touch', i * 80 + move, 0, 5000 + hold));
+  };
+  it('reports two and three fingers, with or without a pen', () => {
+    tap(2);
+    r.penSeen = true;
+    tap(3);
+    expect(log).toEqual(['tap2', 'tap3']);
+  });
+  it('ignores drags, long presses, single fingers and palms around a pen', () => {
+    r.penSeen = true;
+    tap(2, 40);
+    tap(2, 0, 900);
+    tap(1);
+    r.down(at(1, 'pen', 0, 0, 4990));
+    tap(2);
+    expect(log.filter((l) => l.startsWith('tap'))).toEqual([]);
   });
 });
 

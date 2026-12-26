@@ -57,6 +57,25 @@ export class Sfx {
     this.note(320, 0, 0.08, 0.1);
   }
 
+  /** Something lands in the bag. */
+  pop(): void {
+    if (!this.ctx || this.muted) return;
+    this.note(190 + Math.random() * 60, 0.32, 0.12, 0.16);
+  }
+
+  /** Furniture touches down. */
+  thud(): void {
+    if (!this.ctx || this.muted) return;
+    this.note(110, 0, 0.16, 0.25);
+    this.note(165, 0.03, 0.1, 0.1);
+  }
+
+  refuse(): void {
+    if (!this.ctx || this.muted) return;
+    this.note(220, 0, 0.12, 0.08);
+    this.note(175, 0.1, 0.16, 0.08);
+  }
+
   private note(freq: number, delay: number, length: number, volume: number): void {
     const ctx = this.ctx!;
     const t = ctx.currentTime + delay;

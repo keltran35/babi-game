@@ -1,0 +1,75 @@
+import type { ItemsSnapshot } from './items';
+import type { Rgb } from './surfaceMask';
+import { MASK_SIZE } from './surfaceMask';
+import type { Surface } from './room';
+
+export const SCHEMA_VERSION = 1;
+const N = MASK_SIZE * MASK_SIZE;
+
+export interface SurfaceSave {
+  /** Interleaved dirt and paint, 2 bytes per texel. */
+  mask: Uint8Array;
+  /** sRGB, 3 bytes per texel. */
+  base: Uint8Array;
+  paint: Rgb | null;
+  cleanDone: boolean;
+  paintDone: boolean;
+}
+
+export interface MetaSave {
+  schemaVersion: number;
+  levelId: string;
+  savedAt: number;
+  items: ItemsSnapshot;
+  delivered: boolean;
+}
+
+export interface SaveData {
+  meta: MetaSave;
+  surfaces: Record<string, SurfaceSave>;
+}
+
+export class SaveError extends Error {
+  constructor(readonly reason: 'newer' | 'damaged') {
+    super(`Save is ${reason}`);
+  }
+}
+
+/** migrations[n] turns a version n save into version n + 1. Add one whenever SCHEMA_VERSION goes up. */
+const migrations: Record<number, (old: SaveData) => SaveData> = {};
+
+/** Upgrades and checks a save from disk or from a file the player picked. Throws SaveError. */
+export function readSave(raw: unknown): SaveData {
+  let data = raw as SaveData;
+  const version = data?.meta?.schemaVersion;
+  if (!Number.isInteger(version) || version < 1) throw new SaveError('damaged');
+  if (version > SCHEMA_VERSION) throw new SaveError('newer');
+  for (let v = version; v < SCHEMA_VERSION; v++) data = migrations[v]!(data);
+
+  const { meta, surfaces } = data;
+  const itemsOk =
+    typeof meta.levelId === 'string' && typeof meta.delivered === 'boolean' &&
+    Array.isArray(meta.items?.trash) && Array.isArray(meta.items?.placed) &&
+    meta.items.placed.every((p) => p !== null && typeof p === 'object');
+  if (!itemsOk || typeof surfaces !== 'object' || surfaces === null) throw new SaveError('damaged');
+  for (const s of Object.values(surfaces)) {
+    const paintOk = s?.paint === null || (Array.isArray(s?.paint) && s.paint.length === 3 && s.paint.every(Number.isFinite));
+    if (!(s?.mask instanceof Uint8Array) || s.mask.length !== N * 2 || !(s.base instanceof Uint8Array) || s.base.length !== N * 3 || !paintOk)
+      throw new SaveError('damaged');
+  }
+  return data;
+}
+
+export function captureSurface(s: Surface): SurfaceSave {
+  return { ...s.mask.capture(), paint: s.paint, cleanDone: s.cleanDone, paintDone: s.paintDone };
+}
+
+export function restoreSurface(s: Surface, from: SurfaceSave): void {
+  s.paint = from.paint;
+  s.cleanDone = from.cleanDone;
+  s.paintDone = from.paintDone;
+  s.mask.restore(from.mask, from.base);
+  // Captured mid auto-finish: complete it.
+  if (s.cleanDone) s.mask.settle(0, 255);
+  if (s.paintDone) s.mask.settle(1, 255);
+}

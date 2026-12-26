@@ -12,6 +12,13 @@ Pointer Events → input/pointerSource → input/router → tools/strokeTool →
 - `Stage` chỉ render khi có `invalidate()`. Bóng đổ chỉ tính lại khi yêu cầu.
 - Độ phân giải tự hạ nếu FPS thấp kéo dài, và trả lại nếu việc hạ không giúp gì.
 
+- `RoomItems` giữ rác, thùng và đồ đạc. Đồ nhỏ lưu vị trí theo món đỡ nó, nên dời bàn thì quạt trên bàn đi theo. Đồ đang cầm nằm luôn trong state; thả sai chỗ thì khôi phục bản chụp trước đó.
+- `History`: mỗi mục là một hàm `swap` đổi state hiện tại với state đã giữ, dùng chung cho undo và redo. Tối đa 30 bước, khoảng 10 MB.
+
+## Save
+
+IndexedDB `babi`: `meta` (đồ đạc, bước) và `surfaces` (mỗi bề mặt một bản ghi). Mỗi lần lưu là một transaction, chỉ ghi bề mặt đã đổi. Đổi cấu trúc thì tăng `SCHEMA_VERSION` và thêm hàm vào `migrations` trong `core/save.ts`. Save hỏng hoặc từ bản mới hơn không bao giờ bị tự ghi đè. File `.babi` là cùng dữ liệu, nén gzip.
+
 ## Ngân sách
 
 | Chỉ số | Ngưỡng | Kiểm ở |

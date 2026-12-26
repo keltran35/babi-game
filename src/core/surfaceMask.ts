@@ -178,6 +178,34 @@ export class SurfaceMask {
     this.baseVersion++;
   }
 
+  /** Copies everything except wetness, compactly. */
+  capture(): { mask: Uint8Array; base: Uint8Array } {
+    const mask = new Uint8Array(N * 2);
+    const base = new Uint8Array(N * 3);
+    for (let k = 0; k < N; k++) {
+      mask[k * 2] = this.data[k * 4]!;
+      mask[k * 2 + 1] = this.data[k * 4 + 1]!;
+      base[k * 3] = this.base[k * 4]!;
+      base[k * 3 + 1] = this.base[k * 4 + 1]!;
+      base[k * 3 + 2] = this.base[k * 4 + 2]!;
+    }
+    return { mask, base };
+  }
+
+  restore(mask: Uint8Array, base: Uint8Array): void {
+    for (let k = 0; k < N; k++) {
+      this.data[k * 4] = mask[k * 2]!;
+      this.data[k * 4 + 1] = mask[k * 2 + 1]!;
+      this.data[k * 4 + 2] = 0;
+      this.base[k * 4] = base[k * 3]!;
+      this.base[k * 4 + 1] = base[k * 3 + 1]!;
+      this.base[k * 4 + 2] = base[k * 3 + 2]!;
+    }
+    this.wet = false;
+    this.baseVersion++;
+    this.recount();
+  }
+
   private apply(k: number, channel: Channel, delta: number): number {
     const o = k * 4 + channel;
     const before = this.data[o]!;

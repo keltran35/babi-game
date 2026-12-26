@@ -88,6 +88,10 @@ export class RoomView {
     }
   }
 
+  isWallVisible(id: string): boolean {
+    return this.walls.find((w) => w.surface.parent === id)?.group.visible ?? true;
+  }
+
   dispose(): void {
     this.views.forEach((v) => v.dispose());
     this.owned.forEach((o) => o.dispose());

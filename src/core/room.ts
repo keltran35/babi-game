@@ -9,6 +9,10 @@ export interface LevelDef {
   room: { width: number; depth: number; height: number };
   wallColor: string;
   windows: { wall: string; x: number; y: number; w: number; h: number }[];
+  /** Pieces of litter, scattered from the seed. */
+  trash: number;
+  bag: { x: number; y: number };
+  boxes: { id: string; label: string; x: number; y: number; items: string[] }[];
 }
 
 /** A flat rectangle in the world: `origin` is its u=0,v=0 corner and u × v = normal. */

@@ -25,6 +25,8 @@ export interface RouterHandlers {
   /** Drag in px plus zoom ratio (> 1 = fingers spread). */
   camera(dx: number, dy: number, zoom: number): void;
   penDetected(): void;
+  /** Quick tap with several fingers: 2 = undo, 3 = redo. */
+  tap(fingers: number): void;
 }
 
 export type FingerMode = 'auto' | 'draw' | 'camera';
@@ -32,6 +34,7 @@ export type FingerMode = 'auto' | 'draw' | 'camera';
 const DEAD_ZONE = 8; // px before a finger counts as moving
 const PEN_GRACE_MS = 250; // palm often lifts and re-lands just after the pen
 const PALM_SIZE = 70; // px
+const TAP_MS = 350;
 
 interface Finger {
   x: number;
@@ -53,6 +56,9 @@ export class PointerRouter {
   private cx = 0;
   private cy = 0;
   private spread = 0;
+  private tapCount = 0;
+  private tapStart = 0;
+  private tapValid = false;
 
   constructor(private readonly on: RouterHandlers) {}
 
@@ -103,6 +109,8 @@ export class PointerRouter {
         }
       }
       this.rebaseline();
+      if (cancelled) this.tapValid = false;
+      if (this.fingers.size === 0 && this.tapValid && this.tapCount > 1 && s.time - this.tapStart < TAP_MS) this.on.tap(this.tapCount);
     }
   }
 
@@ -127,6 +135,7 @@ export class PointerRouter {
     // Whatever is already touching is the hand holding the pen.
     if (this.strokeId !== null) this.finishStroke();
     for (const id of this.fingers.keys()) this.ignored.add(id);
+    this.tapValid = false;
     this.fingers.clear();
     this.pending = null;
     this.start(s);
@@ -141,8 +150,15 @@ export class PointerRouter {
     if (this.strokeType === 'touch') {
       // A second finger turns a drawing gesture into a camera gesture.
       this.finishStroke();
+      this.tapValid = false;
+    }
+    if (this.fingers.size === 0) {
+      this.tapCount = 0;
+      this.tapStart = s.time;
+      this.tapValid = true;
     }
     this.fingers.set(s.id, { x: s.x, y: s.y });
+    this.tapCount = Math.max(this.tapCount, this.fingers.size);
     this.pending = this.fingersDraw && this.fingers.size === 1 ? { ...s } : null;
     this.rebaseline();
   }
@@ -166,6 +182,7 @@ export class PointerRouter {
     if (!this.moving) {
       if (Math.hypot(x - this.cx, y - this.cy) < DEAD_ZONE && Math.abs(d - this.spread) < DEAD_ZONE) return;
       this.moving = true;
+      this.tapValid = false;
     } else {
       this.on.camera(x - this.cx, y - this.cy, this.spread > 0 && d > 0 ? d / this.spread : 1);
     }

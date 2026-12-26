@@ -88,7 +88,19 @@ test('pen cleans then paints a wall; palm does not move the camera', async ({ pa
   expect((await state(page, 'north')).paintDone).toBe(true);
 });
 
-test('floor and window can be cleaned to a finish', async ({ page }, info) => {
+/** Sweeps the whole floor bare-handed. */
+const sweep = (page: Page) => penStroke(page, 'floor', zigzag(5, 4, 0.3));
+
+test('litter must go before the floor is mopped; floor and window clean to a finish', async ({ page }, info) => {
+  await expect(page.getByRole('status')).toContainText('offline', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Lau', exact: true }).click();
+  await penStroke(page, 'floor', [[2, 2], [3, 2]]);
+  await expect(page.getByRole('status')).toContainText('rác');
+  await page.getByRole('button', { name: 'Tay', exact: true }).click();
+  await sweep(page);
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: info.outputPath('sweep.png') });
+  await expect(page.getByRole('button', { name: 'Lau', exact: true })).toHaveAttribute('aria-pressed', 'true');
   for (let i = 0; i < 3; i++) {
     await penStroke(page, 'floor', zigzag(5, 4, 0.15));
     await penStroke(page, 'glass0', zigzag(1.6, 1.3, 0.12));
@@ -115,8 +127,8 @@ test('a new colour started mid auto-finish does not fill itself in', async ({ pa
   expect(s.paint).toBeLessThan(0.2);
 });
 
-test('stays inside the frame budget', async ({ page }) => {
-  await penStroke(page, 'floor', zigzag(5, 4, 0.5));
+test('stays inside the frame budget with litter', async ({ page }) => {
+  await penStroke(page, 'floor', [[2, 2], [2.4, 2]]);
   await page.waitForTimeout(300);
   const info = await page.evaluate(() => {
     const r = (window as unknown as W).__game.stage.renderer.info.render;
@@ -138,14 +150,15 @@ test('stops drawing when nothing changes, even under a resting cursor', async ({
 test('gaps in the toolbar do not reach the room', async ({ page }) => {
   await page.getByRole('button', { name: 'Sơn', exact: true }).click();
   const hit = await page.evaluate(() => {
-    const [a, b] = [...document.querySelectorAll('.toolbar .btn')].map((x) => x.getBoundingClientRect());
+    const [a, b] = [...document.querySelectorAll('.toolbar .btn:not([hidden])')].map((x) => x.getBoundingClientRect());
     return document.elementFromPoint(a!.left + a!.width / 2, (a!.bottom + b!.top) / 2)?.id;
   });
   expect(hit).not.toBe('scene');
 });
 
 test('switching tool mid-stroke does not change the stroke', async ({ page }) => {
-  await page.mouse.move(590, 480);
+  await page.getByRole('button', { name: 'Lau', exact: true }).click();
+  await page.mouse.move(840, 260); // a wall
   await page.mouse.down();
   const tools = await page.evaluate(() => {
     const g = (window as unknown as W).__game;

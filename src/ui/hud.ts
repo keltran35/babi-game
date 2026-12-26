@@ -1,5 +1,5 @@
 import { PAINTS } from '../content/palette';
-import type { ToolId } from '../tools/strokeTool';
+import type { Progress, ToolId } from '../game';
 import type { FingerMode } from '../input/router';
 
 export interface HudActions {
@@ -8,6 +8,12 @@ export interface HudActions {
   hint(): void;
   mute(muted: boolean): void;
   fingers(mode: FingerMode): void;
+  undo(): void;
+  redo(): void;
+  rotate(): void;
+  exportSave(): void;
+  importSave(): void;
+  restart(): void;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '', parent?: HTMLElement) => {
@@ -41,19 +47,28 @@ export class Hud {
   private readonly tools = new Map<ToolId, HTMLButtonElement>();
   private readonly swatches = new Map<string, HTMLButtonElement>();
   private readonly palette: HTMLDivElement;
-  private readonly cleanBar: HTMLElement;
-  private readonly paintBar: HTMLElement;
+  private readonly bars: Record<keyof Progress, HTMLElement>;
+  private readonly undoBtn: HTMLButtonElement;
+  private readonly redoBtn: HTMLButtonElement;
+  private readonly rotateBtn: HTMLButtonElement;
+  private readonly prompts: HTMLDivElement;
   private readonly toastBox: HTMLDivElement;
   private toastTimer = 0;
 
-  constructor(private readonly root: HTMLElement, private readonly act: HudActions) {
+  constructor(root: HTMLElement, private readonly act: HudActions) {
     root.dataset.hand = loadHand();
 
     const top = el('div', 'progress', '', root);
-    this.cleanBar = this.bar(top, 'Lau dọn', 'clean');
-    this.paintBar = this.bar(top, 'Sơn tường', 'paint');
+    this.bars = {
+      trash: this.bar(top, 'Dọn rác', 'trash'),
+      clean: this.bar(top, 'Lau dọn', 'clean'),
+      paint: this.bar(top, 'Sơn', 'paint'),
+      furnish: this.bar(top, 'Xếp đồ', 'furnish'),
+    };
 
     const bar = el('div', 'toolbar', '', root);
+    this.toolButton(bar, 'hand', '🖐️', 'Tay');
+    this.rotateBtn = this.button(bar, '🔃', 'Xoay đồ', () => act.rotate());
     this.toolButton(bar, 'clean', '🧽', 'Lau');
     this.toolButton(bar, 'paint', '🖌️', 'Sơn');
     this.palette = el('div', 'palette', '', bar);
@@ -71,13 +86,22 @@ export class Hud {
     this.button(bar, '💡', 'Gợi ý', () => act.hint());
 
     const side = el('div', 'sidebar', '', root);
-    const mute = this.button(side, '🔊', 'Âm thanh', () => {
+    this.undoBtn = this.button(side, '↩️', 'Hoàn tác', () => act.undo());
+    this.redoBtn = this.button(side, '↪️', 'Làm lại', () => act.redo());
+    const gear = this.button(side, '⚙️', 'Cài đặt', () => {
+      menu.hidden = !menu.hidden;
+      gear.ariaExpanded = String(!menu.hidden);
+    });
+    gear.ariaExpanded = 'false';
+    const menu = el('div', 'menu', '', side);
+    menu.hidden = true;
+    const mute = this.button(menu, '🔊', 'Âm thanh', () => {
       const off = mute.ariaPressed !== 'true';
       mute.ariaPressed = String(off);
       mute.firstElementChild!.textContent = off ? '🔇' : '🔊';
       act.mute(off);
     });
-    this.button(side, '↔️', 'Đổi bên', () => {
+    this.button(menu, '↔️', 'Đổi bên', () => {
       root.dataset.hand = root.dataset.hand === 'left' ? 'right' : 'left';
       saveHand(root.dataset.hand);
     });
@@ -87,7 +111,7 @@ export class Hud {
       ['draw', '👆', 'Ngón tay: cũng vẽ'],
     ];
     let m = 0;
-    const fingers = this.button(side, '✋', 'Ngón tay', () => {
+    const fingers = this.button(menu, '✋', 'Ngón tay', () => {
       m = (m + 1) % modes.length;
       const [mode, icon, label] = modes[m]!;
       fingers.firstElementChild!.textContent = icon;
@@ -95,21 +119,36 @@ export class Hud {
       act.fingers(mode);
     });
 
+    this.button(menu, '📤', 'Xuất save', () => act.exportSave());
+    this.button(menu, '📥', 'Nhập save', () => act.importSave());
+    this.button(menu, '🧹', 'Chơi lại', () => act.restart());
+
+    this.prompts = el('div', 'prompts', '', root);
     this.toastBox = el('div', 'toast', '', root);
     this.toastBox.setAttribute('role', 'status');
-    this.selectTool('clean');
+    this.setTool('hand');
+    this.actions({ undo: false, redo: false, rotate: false });
     this.selectColor(PAINTS[0].hex);
   }
 
-  progress(clean: number, paint: number): void {
-    this.setBar(this.cleanBar, clean);
-    this.setBar(this.paintBar, paint);
+  progress(p: Progress): void {
+    for (const k of Object.keys(p) as (keyof Progress)[]) this.setBar(this.bars[k], p[k]);
+  }
+
+  actions(a: { undo: boolean; redo: boolean; rotate: boolean }): void {
+    this.undoBtn.disabled = !a.undo;
+    this.redoBtn.disabled = !a.redo;
+    this.rotateBtn.hidden = !a.rotate;
   }
 
   /** Stays until answered; separate from toasts so they cannot replace it. */
   prompt(text: string, label: string, run: () => void): void {
-    const box = el('div', 'prompt', text, this.root);
-    el('button', '', label, box).onclick = run;
+    for (const old of this.prompts.children) if (old.firstChild?.textContent === text) old.remove();
+    const box = el('div', 'prompt', text, this.prompts);
+    el('button', '', label, box).onclick = () => {
+      box.remove();
+      run();
+    };
     el('button', 'later', 'Để sau', box).onclick = () => box.remove();
   }
 
@@ -120,7 +159,8 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastBox.classList.remove('on'), 2800);
   }
 
-  private selectTool(id: ToolId): void {
+  /** Reflects the active tool without triggering it. */
+  setTool(id: ToolId): void {
     for (const [k, b] of this.tools) b.ariaPressed = String(k === id);
     this.palette.hidden = id !== 'paint';
   }
@@ -131,7 +171,7 @@ export class Hud {
 
   private toolButton(parent: HTMLElement, id: ToolId, icon: string, label: string): void {
     const b = this.button(parent, icon, label, () => {
-      this.selectTool(id);
+      this.setTool(id);
       this.act.tool(id);
     });
     this.tools.set(id, b);

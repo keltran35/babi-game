@@ -1,12 +1,12 @@
-import * as THREE from 'three';
 import { DEFAULT_TUNING, StrokePath, brushShape, pressureCurve, type BrushShape, type BrushTuning } from '../core/brush';
 import { Channel } from '../core/surfaceMask';
-import { hexToRgb, hitPlane, pickSurface, type Surface, type SurfaceHit, type Vec3 } from '../core/room';
+import { hexToRgb, type Surface, type SurfaceHit } from '../core/room';
+import type { Aimer } from './aimer';
 import type { PointerSample } from '../input/router';
 import { PAINTS } from '../content/palette';
 
-export type ToolId = 'clean' | 'paint';
-export type Refusal = 'floor-paint' | 'glass-paint' | 'dirty';
+export type BrushId = 'clean' | 'paint';
+export type Refusal = 'floor-paint' | 'glass-paint' | 'dirty' | 'littered';
 
 /** Everything the tool model needs to follow the pen. */
 export interface BrushPose {
@@ -21,34 +21,34 @@ export interface BrushPose {
 
 /** Cleaning and painting: maps pen samples to brush stamps on the surface where the stroke began. */
 export class StrokeTool {
-  tool: ToolId = 'clean';
+  tool: BrushId = 'clean';
   color: string = PAINTS[0].hex;
   followPen = true;
-  readonly tuning: Record<ToolId, BrushTuning> = structuredClone(DEFAULT_TUNING);
+  readonly tuning: Record<BrushId, BrushTuning> = structuredClone(DEFAULT_TUNING);
   pose: BrushPose | null = null;
   /** Metres travelled since last read; drives sound. */
   travelled = 0;
   pressureSupported: () => boolean = () => false;
+  /** Litter has to go before the floor can be mopped. */
+  floorBlocked: () => boolean = () => false;
+  /** Called just before a stroke changes `surface`. */
+  onBegin: (surface: Surface) => void = () => {};
+  /** How much the current or last stroke changed; 0 = nothing worth undoing. */
+  changed = 0;
   onRefused: (why: Refusal) => void = () => {};
 
   /** Tool and colour are fixed for the length of a stroke, even if the other hand picks new ones. */
-  private held: { tool: ToolId; color: string } | null = null;
+  private held: { tool: BrushId; color: string } | null = null;
   private path: StrokePath | null = null;
   private angle = Math.PI / 2;
-  private readonly ray = new THREE.Raycaster();
-  private readonly ndc = new THREE.Vector2();
 
-  constructor(
-    private readonly surfaces: readonly Surface[],
-    private readonly camera: THREE.PerspectiveCamera,
-    private readonly canvas: HTMLCanvasElement,
-  ) {}
+  constructor(private readonly aimer: Aimer) {}
 
   get active(): Surface | null {
     return this.path?.surface ?? null;
   }
 
-  get currentTool(): ToolId {
+  get currentTool(): BrushId {
     return this.held?.tool ?? this.tool;
   }
 
@@ -57,30 +57,28 @@ export class StrokeTool {
   }
 
   start(p: PointerSample): void {
-    const hit = this.pick(p.x, p.y);
+    const hit = this.aimer.pick(p.x, p.y);
     if (!hit) return;
     const s = hit.surface;
-    if (this.tool === 'paint') {
-      const why: Refusal | null =
-        s.kind === 'floor' ? 'floor-paint' : s.kind === 'glass' ? 'glass-paint' : !s.cleanDone ? 'dirty' : null;
-      if (why) {
-        this.pose = null;
-        this.onRefused(why);
-        return;
-      }
-      this.loadPaint(s);
+    const why = this.refusal(s);
+    if (why) {
+      this.pose = null;
+      this.onRefused(why);
+      return;
     }
+    this.onBegin(s);
+    if (this.tool === 'paint') this.loadPaint(s);
     this.held = { tool: this.tool, color: this.color };
     this.path = new StrokePath(s, this.tool === 'clean' ? Channel.Dirt : Channel.Paint);
     const { shape, press } = this.shape(p);
     this.leanAngle(p, hit, 1);
-    this.path.begin(hit.x, hit.y, shape, this.angle, this.tuning[this.tool].softness);
+    this.changed = this.path.begin(hit.x, hit.y, shape, this.angle, this.tuning[this.tool].softness);
     this.pose = { surface: s, x: hit.x, y: hit.y, shape, angle: this.angle, press, drawing: true };
   }
 
   move(p: PointerSample): void {
     if (!this.path) return;
-    const hit = this.project(this.path.surface, p.x, p.y);
+    const hit = this.aimer.project(this.path.surface, p.x, p.y);
     if (!hit) return;
     const { shape, press } = this.shape(p);
     const prev = this.pose!;
@@ -89,7 +87,7 @@ export class StrokeTool {
     const len = Math.hypot(dx, dy);
     if (!this.leanAngle(p, hit, 0.25) && len > 0.002)
       this.turnTo(Math.atan2(dy, dx) + Math.PI / 2, Math.min(1, len / 0.06));
-    this.path.moveTo(hit.x, hit.y, shape, this.angle, this.tuning[this.currentTool].softness);
+    this.changed += this.path.moveTo(hit.x, hit.y, shape, this.angle, this.tuning[this.currentTool].softness);
     this.travelled += len;
     this.pose = { surface: hit.surface, x: hit.x, y: hit.y, shape, angle: this.angle, press, drawing: true };
   }
@@ -101,7 +99,7 @@ export class StrokeTool {
   }
 
   hover(p: PointerSample | null): void {
-    const hit = p && this.pick(p.x, p.y);
+    const hit = p && this.aimer.pick(p.x, p.y);
     if (!p || !hit) {
       this.pose = null;
       return;
@@ -109,6 +107,13 @@ export class StrokeTool {
     const { shape, press } = this.shape({ ...p, pressure: 0.4 });
     this.leanAngle(p, hit, 0.3);
     this.pose = { surface: hit.surface, x: hit.x, y: hit.y, shape, angle: this.angle, press, drawing: false };
+  }
+
+  private refusal(s: Surface): Refusal | null {
+    if (this.tool === 'clean') return s.kind === 'floor' && this.floorBlocked() ? 'littered' : null;
+    if (s.kind === 'floor') return 'floor-paint';
+    if (s.kind === 'glass') return 'glass-paint';
+    return s.cleanDone ? null : 'dirty';
   }
 
   private loadPaint(s: Surface): void {
@@ -130,7 +135,7 @@ export class StrokeTool {
   /** Aligns the brush across the pen's shaft. Returns false when the pen is too upright to tell. */
   private leanAngle(p: PointerSample, hit: SurfaceHit, blend: number): boolean {
     if (!this.followPen || p.type !== 'pen' || p.altitude > 1.25) return false;
-    const b = this.project(hit.surface, p.x + Math.cos(p.azimuth) * 24, p.y + Math.sin(p.azimuth) * 24);
+    const b = this.aimer.project(hit.surface, p.x + Math.cos(p.azimuth) * 24, p.y + Math.sin(p.azimuth) * 24);
     if (!b) return false;
     this.turnTo(Math.atan2(b.y - hit.y, b.x - hit.x) + Math.PI / 2, blend);
     return true;
@@ -142,20 +147,5 @@ export class StrokeTool {
     if (d > Math.PI / 2) d -= Math.PI;
     if (d < -Math.PI / 2) d += Math.PI;
     this.angle += d * blend;
-  }
-
-  private aim(x: number, y: number): [Vec3, Vec3] {
-    this.ndc.set((x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2);
-    this.ray.setFromCamera(this.ndc, this.camera);
-    const { origin: o, direction: d } = this.ray.ray;
-    return [[o.x, o.y, o.z], [d.x, d.y, d.z]];
-  }
-
-  private pick(x: number, y: number): SurfaceHit | null {
-    return pickSurface(this.surfaces, ...this.aim(x, y));
-  }
-
-  private project(s: Surface, x: number, y: number): SurfaceHit | null {
-    return hitPlane(s, ...this.aim(x, y));
   }
 }
