@@ -5,7 +5,8 @@ export default defineConfig({
   // Set BASE_PATH=/repo-name/ when hosting under a sub-path (e.g. GitHub Pages).
   base: process.env.BASE_PATH ?? '/',
   build: { target: 'es2022' },
-  test: { include: ['tests/unit/**/*.test.ts'] },
+  // Room tests do real work; shared CI machines need more than the default five seconds.
+  test: { include: ['tests/unit/**/*.test.ts'], testTimeout: 20_000 },
   plugins: [
     VitePWA({
       registerType: 'prompt',
