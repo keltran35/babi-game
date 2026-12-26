@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { LEVELS } from '../../src/content/levels';
 import { Channel, MASK_SIZE, SurfaceMask, type Stamp } from '../../src/core/surfaceMask';
 import { StrokePath, brushShape, pressureCurve, DEFAULT_TUNING } from '../../src/core/brush';
+import type { PointerSample } from '../../src/input/router';
+import type { Aimer } from '../../src/tools/aimer';
+import { StrokeTool } from '../../src/tools/strokeTool';
 import { buildSurfaces, hitPlane, pickSurface } from '../../src/core/room';
 
 const level = LEVELS[0]!;
@@ -170,11 +173,40 @@ describe('walls', () => {
     expect(m.paperShare()).toBeLessThan(0.1);
     m.bakePaint([200, 0, 0]);
     expect(m.paintProgress()).toBeLessThan(0.1);
-    m.hangRest(2);
+    m.hangRest(2, false);
     expect(m.paintProgress()).toBe(1);
     const again = new SurfaceMask(2, 2, [0, 0, 0]);
     const c = m.capture();
     again.restore(c.mask, c.base);
     expect(again.paperShare()).toBe(m.paperShare());
   });
+});
+
+it('the last strip of paper leaves the painted part of the wall painted', () => {
+  const m = new SurfaceMask(2, 2, [0, 0, 0]);
+  m.stamp(Channel.Paint, stamp({ x: 0.7, rx: 0.7, ry: 3 })); // painted, with a thin gap and a soft patch
+  m.data[(100 * MASK_SIZE + 60) * 4 + 1] = 0;
+  m.data[(100 * MASK_SIZE + 61) * 4 + 1] = 120;
+  const c = m.capture();
+  m.restore(c.mask, c.base); // counts again after the poking above
+  m.hang(1.5, 0.5, 4);
+  const before = m.paperShare();
+  m.hangRest(4, true);
+  expect(m.paintProgress()).toBe(1);
+  expect(m.paperShare()).toBeCloseTo(before, 1);
+  for (const i of [60, 61]) expect(m.base[(100 * MASK_SIZE + i) * 4 + 3]).toBe(255);
+});
+
+it('a dab of new colour on a papered wall does not finish the wall again', () => {
+  const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+  wall.repairDone = wall.cleanDone = wall.paintDone = true;
+  wall.paint = [200, 0, 0];
+  wall.mask.hang(0, wall.width, 2);
+  const hit = { surface: wall, x: 2, y: 1, distance: 1 };
+  const brush = new StrokeTool({ pick: () => hit, project: () => hit } as unknown as Aimer);
+  brush.tool = 'paint';
+  brush.color = '#0000ff';
+  brush.start({ id: 1, type: 'pen', x: 0, y: 0, pressure: 0.5, altitude: 1.5, azimuth: 0 } as unknown as PointerSample);
+  expect(wall.paintDone).toBe(true);
+  expect(wall.paint).toEqual([0, 0, 255]);
 });

@@ -11,6 +11,7 @@ import { showHome } from './ui/home';
 import { mountDebugPanel } from './ui/debugPanel';
 import { registerPwa } from './pwa/update';
 import { SaveSlot } from './save/saveSlot';
+import { Hearts } from './save/hearts';
 import { offerFile, packSave, pickFile, unpackSave } from './save/saveFile';
 
 const NOTICES: Record<Notice, string> = {
@@ -63,14 +64,14 @@ async function boot(): Promise<void> {
   if (level) return play(root, level);
   document.querySelector<HTMLElement>('#scene')!.hidden = true;
   const saves = await SaveSlot.summaries().catch(() => new Map<string, never>());
-  showHome(root, saves, go);
+  showHome(root, saves, new Hearts(saves), go);
   registerPwa(menuMessages(root));
 }
 
 /** The menu has no HUD; it only needs to offer updates. */
 function menuMessages(root: HTMLElement) {
   return {
-    toast: () => {},
+    aside: () => {},
     prompt: (text: string, label: string, run: () => void) => {
       const box = document.createElement('div');
       box.className = 'prompts';
@@ -87,8 +88,7 @@ function menuMessages(root: HTMLElement) {
 async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const { slot, saved, problem } = await openSave(level);
-  // Hearts earned in the other rooms; this one counts live.
-  const others = await SaveSlot.summaries().then((all) => [...all].reduce((n, [id, s]) => (id === level.id ? n : n + s.hearts), 0), () => 0);
+  const hearts = new Hearts(await SaveSlot.summaries().catch(() => new Map<string, never>()));
 
   const restart = async () => {
     try {
@@ -121,7 +121,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     hud.setTool('hand');
     game.setTool('hand');
     game.fetch(id);
-  }, () => others + game.granted.size);
+  }, () => hearts.total);
   root.append(depot.root);
   const leave = async () => {
     game.takeThumb();
@@ -152,7 +152,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   };
 
   let saveTrouble = false;
-  const game = new Game(canvas, level, catalog as ItemDef[], saved, {
+  const game = new Game(canvas, level, catalog as ItemDef[], saved, hearts.of(level.id), {
     progress: (p) => hud.progress(p),
     surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
     step: (step) => {
@@ -163,6 +163,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     notice: (what) => hud.toast(NOTICES[what]),
     unpacked: (name) => hud.toast(name),
     wish: (w) => {
+      hearts.add(level.id, w.id);
       hud.celebrate(w.text);
       hud.wishes(game.wishes, game.granted);
     },
@@ -205,7 +206,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
 
   if (debug) {
     mountDebugPanel(root, game);
-    Object.assign(window, { __game: game, __save: slot });
+    Object.assign(window, { __game: game, __save: slot, __hud: hud });
   }
   registerPwa(hud);
 }

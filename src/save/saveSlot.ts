@@ -20,7 +20,7 @@ export interface SaveSource {
 export interface RoomSummary {
   progress: number;
   thumb: string | null;
-  hearts: number;
+  wishes: string[];
 }
 
 /** Autosave for one level. Writes only the surfaces that changed, in one transaction with the rest. */
@@ -67,7 +67,7 @@ export class SaveSlot {
     const metas = (await slot.db!.getAll('meta')) as Partial<MetaSave>[];
     slot.db!.close();
     // Rooms saved by an older version have no numbers yet.
-    return new Map(metas.map((m) => [String(m.levelId), { progress: m.progress ?? (m.delivered ? 0.7 : 0.1), thumb: m.thumb ?? null, hearts: m.wishes?.length ?? 0 }]));
+    return new Map(metas.map((m) => [String(m.levelId), { progress: m.progress ?? (m.delivered ? 0.7 : 0.1), thumb: m.thumb ?? null, wishes: m.wishes ?? [] }]));
   }
 
   /** Returns null when there is no save. Throws SaveError when there is one that cannot be used. */

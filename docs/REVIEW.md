@@ -38,3 +38,16 @@
 | Sách ở mép kệ chui vào trong ván hông | Sửa, có unit test |
 | Báo lát sàn xong khi vẫn còn vài ô cũ | Sửa: tự lát nốt, có e2e |
 | Kéo trong bảng pha màu kêu lách tách liên tục | Sửa, có e2e |
+
+## M4
+| Vấn đề | Xử lý |
+|---|---|
+| Dán dải giấy cuối làm giấy lốm đốm lên phần tường đã sơn | Sửa, có unit test |
+| Chơi lại phòng hoặc nhập save cũ thì mất tim, đồ hiếm khóa lại | Sửa: tim lưu riêng khỏi phòng, có e2e |
+| Giấy dán tường bị lộn ngược | Sửa, xem bằng ảnh |
+| Mép tường dán giấy có đường chấm màu giấy cũ | Sửa, xem bằng ảnh |
+| Chấm một nét màu mới lên tường đã dán giấy bị tính là sơn xong | Sửa, có unit test |
+| Phòng đang làm từ bản cũ tự nhiên có tường nứt | Sửa, có e2e |
+| Đồ trên tầng cuối của kệ có nóc chui vào ván | Sửa, có unit test |
+| Thông báo "chơi offline" đè lên lời nhắc của game | Sửa: chờ lời nhắc tắt mới hiện, có e2e |
+| E2E có thể chạy trên bản build cũ mà không ai biết | Sửa: Playwright luôn build trước khi chạy |

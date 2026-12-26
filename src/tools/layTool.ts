@@ -76,7 +76,7 @@ export class LayTool {
     this.changed += n;
     if (!f.paintDone && (this.held === 'tile' ? f.mask.layProgress() : f.mask.paintProgress()) >= FINISH_AT) {
       if (this.held === 'tile') f.mask.layRest(pattern);
-      else f.mask.hangRest(pattern);
+      else f.mask.hangRest(pattern, f.paint !== null);
       f.paintDone = true;
     }
     this.onLaid();

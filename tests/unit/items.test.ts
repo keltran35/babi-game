@@ -173,6 +173,14 @@ it('a new colour is kept by saves, junk is not', () => {
   expect(items.find('a:2')).not.toHaveProperty('color');
 });
 
+it('a closed last board has a height limit and side panels too', () => {
+  items.put({ ...at('x:1', 'a-shelf', 2.5, 3.8) });
+  expect(items.fits({ ...at('x:2', 'x-ship', 0, 0, 0, 'x:1'), level: 3 })).toBe(false);
+  expect(items.fits({ ...at('x:2', 'mug', 0, 0, 0, 'x:1'), level: 3 })).toBe(true);
+  items.put({ ...at('x:3', 'd-shelf', 1, 3.8) });
+  expect(items.settle({ ...at('x:4', 'book1', 5, 0, 0, 'x:3'), level: 3 }).x).toBeCloseTo(0.5 - 0.05 - 0.02);
+});
+
 describe('store room', () => {
   it('hangs things only on walls in view', () => {
     expect(items.addExtra('clock', (w) => w === 'east')!.on).toBe('east');

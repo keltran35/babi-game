@@ -2,16 +2,16 @@ import type { LevelDef } from '../core/room';
 import { LEVELS, STYLE_NAMES, levelById } from '../content/levels';
 import { isOrder, orderId, orderNumber } from '../content/levels/orders';
 import type { RoomSummary } from '../save/saveSlot';
+import type { Hearts } from '../save/hearts';
 import { el } from './dom';
 
 const NEW_ORDERS = 3;
 
 /** Room menu: hand-made rooms by style, and an endless supply of orders. */
-export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSummary>, open: (id: string) => void): void {
+export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): void {
   const page = el('main', 'home', '', root);
   el('h1', '', 'Hôm nay sửa phòng nào?', page);
-  const hearts = [...saves.values()].reduce((n, s) => n + s.hearts, 0);
-  el('p', 'home-hearts', `❤️ ${hearts} · Làm vui lòng chủ nhà để mở đồ hiếm trong Kho đồ`, page);
+  el('p', 'home-hearts', `❤️ ${hearts.total} · Làm vui lòng chủ nhà để mở đồ hiếm trong Kho đồ`, page);
 
   const started = [...saves.keys()].filter(isOrder).map(orderNumber).sort((a, b) => b - a);
   const taken = new Set(started);
@@ -20,12 +20,12 @@ export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSumma
   const working = started.filter((n) => saves.get(orderId(n))!.progress < 1);
   const finished = started.filter((n) => saves.get(orderId(n))!.progress >= 1);
   const orders = [...working, ...fresh].map((n) => levelById(orderId(n))!);
-  section(page, 'Đơn đặt hàng', 'Làm xong một đơn là có đơn khác', orders, saves, open);
-  section(page, 'Mười phong cách', 'Phòng lớn, nhiều nguyện vọng nhất', LEVELS, saves, open);
-  if (finished.length) section(page, 'Đơn đã giao', '', finished.map((n) => levelById(orderId(n))!), saves, open);
+  section(page, 'Đơn đặt hàng', 'Làm xong một đơn là có đơn khác', orders, saves, hearts, open);
+  section(page, 'Mười phong cách', 'Phòng lớn, nhiều nguyện vọng nhất', LEVELS, saves, hearts, open);
+  if (finished.length) section(page, 'Đơn đã giao', '', finished.map((n) => levelById(orderId(n))!), saves, hearts, open);
 }
 
-function section(page: HTMLElement, title: string, note: string, levels: readonly LevelDef[], saves: ReadonlyMap<string, RoomSummary>, open: (id: string) => void): void {
+function section(page: HTMLElement, title: string, note: string, levels: readonly LevelDef[], saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): void {
   el('h2', '', title, page);
   if (note) el('p', 'home-note', note, page);
   const grid = el('div', 'rooms', '', page);
@@ -45,7 +45,7 @@ function section(page: HTMLElement, title: string, note: string, levels: readonl
     el('span', 'room-blurb', level.blurb, card);
     const pct = save ? Math.floor(save.progress * 100 + 1e-6) : 0;
     const state = !save ? 'Chưa bắt đầu' : pct >= 100 ? 'Đã xong, vào trang trí thêm' : `Đang làm ${pct}%`;
-    el('span', 'room-state', save?.hearts ? `${state} · ${save.hearts} ❤️` : state, card);
+    el('span', 'room-state', hearts.of(level.id).size ? `${state} · ${hearts.of(level.id).size} ❤️` : state, card);
   }
 }
 

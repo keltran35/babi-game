@@ -80,6 +80,7 @@ export class Game {
   /** Item whose latest colour change is still the newest undo step. */
   private dyeing: string | null = null;
   private thumb: string | null = null;
+  private sound = false;
   private strokeBefore: SurfaceSave | null = null;
   private step: Step;
   private pendingMs = 0;
@@ -87,10 +88,11 @@ export class Game {
   private hintLeft = 0;
   private shown: { pose: BrushPose; tool: BrushId; color: string } | null = null;
 
-  constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, catalog: readonly ItemDef[], saved: SaveData | null, private readonly on: GameEvents) {
+  constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, catalog: readonly ItemDef[], saved: SaveData | null, earned: ReadonlySet<string>, private readonly on: GameEvents) {
     this.surfaces = buildSurfaces(level);
     this.items = new RoomItems(level, this.surfaces, catalog);
     this.wishes = makeWishes(level, catalog, wishCount(level), STYLE_NAMES);
+    for (const w of this.wishes) if (earned.has(w.id)) this.granted.add(w.id);
     if (saved) this.load(saved);
     this.step = this.currentStep();
     this.tool = STEP_TOOL[this.step];
@@ -242,7 +244,7 @@ export class Game {
   captureMeta(): MetaSave {
     return {
       schemaVersion: SCHEMA_VERSION, levelId: this.level.id, savedAt: Date.now(),
-      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb, wishes: [...this.granted],
+      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb, wishes: [...this.granted], ...(this.sound && { sound: true }),
     };
   }
 
@@ -255,12 +257,18 @@ export class Game {
   }
 
   private load(saved: SaveData): void {
+    if (saved.meta.sound) {
+      this.sound = true;
+      for (const s of this.surfaces) {
+        s.repairDone = true;
+        s.mask.settle(Channel.Damage, 255);
+      }
+    }
     for (const s of this.surfaces) {
       const from = saved.surfaces[s.id];
       if (from) restoreSurface(s, from);
     }
     this.thumb = saved.meta.thumb;
-    for (const w of this.wishes) if (saved.meta.wishes.includes(w.id)) this.granted.add(w.id);
     this.items.delivered = saved.meta.delivered;
     this.items.restore(saved.meta.items);
     // Saved between finishing the last wall and the delivery.

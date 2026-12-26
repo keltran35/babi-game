@@ -16,6 +16,8 @@ export interface ItemDef {
   tops?: number[];
   /** Thickness of solid side panels; boards below the top one end there. */
   side?: number;
+  /** Something closes the last board from above at this height. */
+  ceiling?: number;
   /** What it counts as when the owner's wishes are checked. */
   tags?: string[];
   /** Hearts needed before the store room hands it out. */
@@ -353,7 +355,7 @@ export class RoomItems {
     const base = this.find(p.on);
     if (base) {
       const tops = this.def(base).tops!;
-      const above = tops[p.level + 1];
+      const above = tops[p.level + 1] ?? this.def(base).ceiling;
       if (above !== undefined && def.h > above - tops[p.level]! - BOARD) return false; // too tall for this shelf
     }
     for (const q of this.placedList) {

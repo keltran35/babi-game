@@ -32,9 +32,10 @@ export const still = (page: Page) =>
   page.waitForFunction(async () => {
     const info = (window as unknown as W).__game.stage.renderer.info.render;
     const a = info.frame;
-    await new Promise((r) => setTimeout(r, 200));
+    // Count display frames, not time: on a busy machine one frame can take longer than any fixed wait.
+    for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r));
     return info.frame === a;
-  }, null, { timeout: 8000 });
+  }, null, { timeout: 15_000 });
 
 export const placed = (page: Page) => page.evaluate(() => (window as unknown as W).__game.items.placed.map((p) => ({ ...p })));
 export const box = (page: Page, id: string) =>

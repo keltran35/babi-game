@@ -142,6 +142,8 @@ test('an old save is upgraded for good, not only until the next autosave', async
     await page.reload();
     await ready(page);
     expect(await floor()).toEqual([0, 0, 0]);
+    // This room was begun before walls could crack, so none of them may, saved or not.
+    expect(await page.evaluate(() => (window as unknown as W).__game.surfaces.every((x) => x.repairDone))).toBe(true);
     await page.evaluate(async () => {
       const slot = (window as unknown as { __save: { mark(): void; flush(): Promise<void> } }).__save;
       slot.mark();
@@ -255,4 +257,13 @@ test('wallpaper, a new colour for furniture, and wishes that come true', async (
   await page.getByRole('button', { name: 'Phòng', exact: true }).click();
   await expect(page.locator('.home-hearts')).toContainText(`❤️ ${granted}`);
   await expect(page.locator('.room')).toHaveCount(14); // the started order stays, a new one takes its place
+
+  // Starting the room over keeps them too.
+  await page.goto('/?room=don-3&debug');
+  await ready(page);
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.getByRole('button', { name: 'Chơi lại' }).click();
+  await Promise.all([page.waitForEvent('load'), page.locator('.prompt button').first().click()]);
+  await ready(page);
+  expect(await page.evaluate(() => [(window as unknown as W).__game.granted.size, (window as unknown as W).__game.items.unpacked])).toEqual([granted, 0]);
 });

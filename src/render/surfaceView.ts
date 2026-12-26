@@ -22,6 +22,7 @@ uniform float uScale[FLOOR];
 uniform sampler2DArray uPapers;
 uniform float uPaperScale[PAPER];
 vec3 paperAt(int i, vec2 metres) {
+  metres.y = -metres.y; // pictures are stored top row first
   float k = uPaperScale[i];
   return textureGrad(uPapers, vec3(metres * k, float(i)), dFdx(metres) * k, dFdy(metres) * k).rgb;
 }
@@ -46,7 +47,9 @@ paintEdge = 0.0;
 #else
 vec3 surf = texture2D(uBase, vSurf).rgb;
 #ifdef PAPER
-int sheet = int(texelFetch(uBase, ivec2(vSurf * vec2(textureSize(uBase, 0))), 0).a * 255.0 + 0.5);
+// Clamped: antialiasing samples just past the wall's edge, where a fetch reads 0, the old paper.
+ivec2 last = textureSize(uBase, 0) - 1;
+int sheet = int(texelFetch(uBase, clamp(ivec2(vSurf * vec2(last + 1)), ivec2(0), last), 0).a * 255.0 + 0.5);
 bool papered = sheet < PAPER;
 if (papered) surf = paperAt(sheet, metres);
 #endif

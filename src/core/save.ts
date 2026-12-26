@@ -26,6 +26,8 @@ export interface MetaSave {
   /** 0..1 and a small picture, for the room menu. */
   progress: number;
   thumb: string | null;
+  /** Begun before walls could be damaged: they never will be, stored or not. */
+  sound?: boolean;
   /** Ids of the owner's wishes that came true; each is worth one heart. */
   wishes: string[];
 }
@@ -84,7 +86,7 @@ const migrations: Record<number, (old: SaveData) => SaveData> = {
         return [id, { ...s, mask, base, repairDone: true }];
       }),
     ),
-    meta: { ...old.meta, schemaVersion: 4, wishes: [] },
+    meta: { ...old.meta, schemaVersion: 4, wishes: [], sound: true },
   }),
 };
 

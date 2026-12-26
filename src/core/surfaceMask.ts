@@ -271,9 +271,15 @@ export class SurfaceMask {
     return changed;
   }
 
-  /** Papers everything that is neither painted nor papered yet. */
-  hangRest(pattern: number): void {
-    for (let k = 0; k < N; k++) if (!this.excluded[k] && !this.covered(k)) this.paperAt(k, pattern);
+  /** Closes the last gaps: paper where the wall is papered, paint (if there is any) where it is painted. */
+  hangRest(pattern: number, paint: boolean): void {
+    const paper = new Int32Array(MASK_SIZE);
+    for (let k = 0; k < N; k++) if (!this.excluded[k] && this.covered(k)) paper[k % MASK_SIZE]! += this.showsPaper(k) ? 1 : -1;
+    for (let k = 0; k < N; k++) {
+      if (this.excluded[k] || this.covered(k)) continue;
+      if (paint && paper[k % MASK_SIZE]! <= 0) this.apply(k, Channel.Paint, 255);
+      else this.paperAt(k, pattern);
+    }
     this.touched();
   }
 

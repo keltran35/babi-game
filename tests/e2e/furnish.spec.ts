@@ -131,8 +131,7 @@ test('selecting redraws at once, and a selected item still moves when its body i
   const frame = () => page.evaluate(() => (window as unknown as W).__game.stage.renderer.info.render.frame);
   const idle = await frame();
   await drag(page, [[2.5, 2.44, 0.5]]); // tap
-  await page.waitForTimeout(200);
-  expect(await frame()).toBeGreaterThan(idle);
+  await expect.poll(frame).toBeGreaterThan(idle);
 
   // Every height on its front, including where the ring passes behind it.
   for (const h of [0.2, 0.6, 1, 1.4]) {

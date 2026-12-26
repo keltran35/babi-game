@@ -59,6 +59,7 @@ export class Hud {
   private readonly prompts: HTMLDivElement;
   private readonly toastBox: HTMLDivElement;
   private toastTimer = 0;
+  private waiting: string | null = null;
   private current: ToolId = 'hand';
 
   constructor(private readonly root: HTMLElement, private readonly level: LevelDef, private readonly act: HudActions) {
@@ -200,7 +201,18 @@ export class Hud {
     clearTimeout(this.toastTimer);
     this.toastBox.textContent = text;
     this.toastBox.classList.add('on');
-    this.toastTimer = window.setTimeout(() => this.toastBox.classList.remove('on'), 2800);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastBox.classList.remove('on');
+      const next = this.waiting;
+      this.waiting = null;
+      if (next) this.toast(next);
+    }, 2800);
+  }
+
+  /** For news that has nothing to do with the room: never covers what the game is telling the player. */
+  aside(text: string): void {
+    if (this.toastBox.classList.contains('on')) this.waiting = text;
+    else this.toast(text);
   }
 
   /** Reflects the active tool without triggering it. */

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ready } from './helpers';
 import type { Game } from '../../src/game';
 
 type W = Window & { __game: Game };
@@ -197,4 +198,17 @@ test('opens offline after the first visit', async ({ page, context }) => {
   await page.reload();
   await page.waitForFunction(() => (window as unknown as W).__game?.stage.renderer.info.render.calls > 0);
   await context.setOffline(false);
+});
+
+test('news about the app waits for what the game is saying', async ({ page }) => {
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+  const shown = await page.evaluate(() => {
+    const hud = (window as unknown as { __hud: { toast(t: string): void; aside(t: string): void } }).__hud;
+    hud.toast('Lời của game');
+    hud.aside('Tin của app');
+    return document.querySelector('.toast')!.textContent;
+  });
+  expect(shown).toBe('Lời của game');
+  await expect(page.getByRole('status')).toContainText('Tin của app');
 });
