@@ -237,6 +237,11 @@ export class RoomItems {
     return this.yard !== null && { south: y < -EDGE, north: y > D + EDGE, west: x < -EDGE, east: x > W + EDGE }[this.opening!.wall]!;
   }
 
+  inYard(x: number, y: number): boolean {
+    const a = this.yard;
+    return a !== null && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1;
+  }
+
   /** Removes trash within `radius` of the floor path from a to b, so fast sweeps miss nothing. */
   sweep(a: readonly [number, number], b: readonly [number, number], radius: number): TrashPiece[] {
     const dx = b[0] - a[0];

@@ -102,7 +102,7 @@ export class Game {
   private pendingMs = 0;
   private dryClock = 0;
   private hintLeft = 0;
-  private readonly zoomed: { at: number; to: Vec3 | undefined } = { at: -Infinity, to: undefined };
+  private readonly zoomed: { at: number; x: number; y: number; to: Vec3 } = { at: -Infinity, x: 0, y: 0, to: [0, 0, 0] };
   private shown: { pose: BrushPose; tool: BrushId; color: string } | null = null;
 
   constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, private readonly catalog: readonly ItemDef[], saved: SaveData | null, earned: ReadonlySet<string>, private readonly on: GameEvents) {
@@ -221,7 +221,7 @@ export class Game {
   }
 
   fetch(item: string): void {
-    this.hand.fetch(item, (wall) => this.room.isWallVisible(wall));
+    this.hand.fetch(item, (wall) => this.isWallAhead(wall));
   }
 
   setPattern(mode: LayMode, pattern: number): void {
@@ -252,7 +252,12 @@ export class Game {
     this.brush.hover(null);
     this.drawTool();
     this.itemsView.update(0);
-    this.thumb = this.stage.thumbnail();
+    this.rig.fromHome(() => {
+      this.updateVisibility();
+      this.thumb = this.stage.thumbnail();
+    });
+    this.updateVisibility();
+    this.stage.invalidate();
     this.on.dirty();
   }
 
@@ -526,16 +531,31 @@ export class Game {
     this.drawTool();
   }
 
-  /** What lies under the fingers. Held for the length of a pinch: the view trails behind it, and looking again would drift. */
-  private zoomPoint(x: number, y: number): Vec3 | undefined {
+  /** In view and not behind the player, who may be close enough to stand inside the room. */
+  private isWallAhead(id: string): boolean {
+    const [nx, , nz] = this.surfaces.find((s) => s.id === id)!.normal;
+    const look = this.stage.camera.getWorldDirection(new THREE.Vector3());
+    return this.room.isWallVisible(id) && look.x * nx + look.z * nz < 0;
+  }
+
+  /**
+   * What lies under the fingers. Held while they stay about where they are: the view trails behind a pinch,
+   * and looking again at every step would drift.
+   */
+  private zoomPoint(x: number, y: number): Vec3 {
+    const z = this.zoomed;
     const now = performance.now();
-    if (now - this.zoomed.at > 200) {
+    if (now - z.at > 200 || Math.hypot(x - z.x, y - z.y) > 24) {
       const [from, dir] = this.aimer.line(x, y);
-      const d = (pickSurface(this.surfaces, from, dir) ?? hitPlane(this.floor, from, dir))?.distance;
-      this.zoomed.to = d === undefined ? undefined : [from[0] + dir[0] * d, from[1] + dir[1] * d, from[2] + dir[2] * d];
+      const along = (d: number): Vec3 => [from[0] + dir[0] * d, from[1] + dir[1] * d, from[2] + dir[2] * d];
+      const d = Math.min(pickSurface(this.surfaces, from, dir)?.distance ?? Infinity, this.itemsView.hit(this.aimer.cast(x, y))?.d ?? Infinity);
+      const ground = d < Infinity ? null : hitPlane(this.floor, from, dir);
+      z.to = d < Infinity ? along(d) : ground && this.items.inYard(ground.x, ground.y) ? along(ground.distance) : this.rig.beside(from, dir);
+      z.x = x;
+      z.y = y;
     }
-    this.zoomed.at = now;
-    return this.zoomed.to;
+    z.at = now;
+    return z.to;
   }
 
   private updateVisibility(): void {

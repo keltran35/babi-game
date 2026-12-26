@@ -24,7 +24,7 @@ describe('camera', () => {
   });
 
   it('gets close to whatever is pinched, in the middle of the room or on the far wall', () => {
-    for (const at of [[0, 0.7, 0], [-1.5, 1.4, -2.5], [2, 0, 1.5]] as const) {
+    for (const at of [[0, 0.7, 0], [-1.5, 1.4, -2.5], [2, 0, 1.5], [0, 3.3, -2.5]] as const) {
       const { camera, rig, settle } = make();
       for (let i = 0; i < 40; i++) rig.drag(0, 0, 1.1, at);
       settle();
@@ -33,6 +33,16 @@ describe('camera', () => {
       p.project(camera);
       expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.75); // and still on the screen
     }
+  });
+
+  it('steps back for a picture of the whole room, and returns to where the player was', () => {
+    const { camera, rig, settle } = make();
+    const start = camera.position.clone();
+    for (let i = 0; i < 40; i++) rig.drag(0, 0, 1.1, [1, 0.7, 1]);
+    settle();
+    const near = camera.position.clone();
+    rig.fromHome(() => expect(camera.position.distanceTo(start)).toBeLessThan(1e-6));
+    expect(camera.position.distanceTo(near)).toBeLessThan(1e-6);
   });
 
   it('comes back to the middle of the room when zoomed out', () => {
