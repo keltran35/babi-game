@@ -56,5 +56,6 @@ Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt.
 - `render/daylight.ts` chứa toàn bộ thông số ánh sáng theo giờ; `Game` hoà giữa hai giờ rồi đưa cho `Stage`, `RoomView`, `ItemsView`.
 - `render/lamps.ts`: 3 đèn thật đi theo 3 đèn đầu tiên trong phòng, đèn còn lại chỉ phát sáng. Ban ngày đèn rời khỏi cảnh nên không tốn gì. Đổi số đèn làm three.js phải dựng shader mới, nên shader được dựng ngầm khi mở phòng (`Stage.prepare`).
 - `render/particles.ts`: một draw call, mọi hạt đều phải tắt trong vài giây, nếu không game sẽ vẽ mãi và tốn pin.
-- `core/melody.ts` là hàm thuần (số ô nhịp, seed → nốt nhạc); `audio/music.ts` chỉ phát.
+- `core/melody.ts` chứa bản nhạc đã soạn và cách đệm (hàm thuần, test cấm nốt chỏi); `audio/music.ts` tải mẫu piano khi cần rồi phát. Độ vang đã nằm sẵn trong mẫu nên máy người chơi không phải tính.
+- Khung hình đầu chờ shader dựng xong ở luồng phụ; shader buổi tối dựng sau khi phòng đã hiện.
 - Ảnh "trước" được dựng lại từ dữ liệu phòng, không lưu gì thêm.

@@ -162,7 +162,7 @@ test('hinting twice leaves litter on the floor', async ({ page }) => {
     const view = (window as unknown as { __game: { itemsView: { trash: Map<number, { position: { y: number } }> } } }).__game.itemsView;
     return Math.max(...[...view.trash.values()].map((m) => m.position.y));
   });
-  expect(high).toBe(0);
+  expect(high).toBeCloseTo(0, 6);
 });
 
 test('saving survives a dropped connection, a failed import, and a save made just before delivery', async ({ page }) => {

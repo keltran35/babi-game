@@ -1,55 +1,86 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stuffOf } from '../../src/audio/sfx';
 import { Music } from '../../src/audio/music';
 import catalog from '../../src/content/catalog.json';
 import type { ItemDef } from '../../src/core/items';
-import { BEATS, PLAY_BARS, REST_BARS, bar, hz } from '../../src/core/melody';
+import { PIECES, bar, chordTones, played, type Note } from '../../src/core/melody';
 import { Particles } from '../../src/render/particles';
 import * as THREE from 'three';
 
 const defs = catalog as ItemDef[];
+const pitchOf = (key: string) => ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[key[0]!]! + (key.includes('#') ? 1 : 0) + 12 * (Number(key.at(-1)) + 1);
+
+const gap = (a: Note, b: Note) => Math.abs(a.pitch - b.pitch);
+const overlap = (a: Note, b: Note) => Math.min(a.at + a.length, b.at + b.length) - Math.max(a.at, b.at);
 
 describe('music', () => {
+  it('has pieces whose bars are full and whose tunes fit a singing voice', () => {
+    for (const p of PIECES) {
+      expect(p.bars.length, p.name).toBe(16);
+      for (const [chord, line] of p.bars) {
+        expect(line.split(' ').reduce((sum, w) => sum + Number(w.split(':')[1]), 0), `${p.name} ${line}`).toBe(p.beats);
+        expect(chord).toMatch(/^[A-G]b?m?$/);
+      }
+      const tune = p.bars.flatMap(([, line]) => line.split(' ')).filter((w) => !w.startsWith('r')).map((w) => pitchOf(w.split(':')[0]!));
+      for (const [k, pitch] of tune.entries()) {
+        expect(pitch).toBeGreaterThanOrEqual(64);
+        expect(pitch).toBeLessThanOrEqual(83);
+        if (k) expect(Math.abs(pitch - tune[k - 1]!), `${p.name} note ${k}`).toBeLessThanOrEqual(12);
+      }
+    }
+  });
+
+  it('never lets long notes clash', () => {
+    for (let first = 0; first < PIECES.length; first++)
+      for (let n = 0; n < played(PIECES[first]!); n++) {
+        const { notes } = bar(n, first, false);
+        for (const a of notes)
+          for (const b of notes) {
+            if (a.pitch <= b.pitch || overlap(a, b) < 1) continue;
+            // A semitone, or its octave, is what sounds "wrong".
+            expect([1, 13, 25, 37], `${PIECES[first]!.name} bar ${n}: ${a.pitch} over ${b.pitch}`).not.toContain(gap(a, b));
+          }
+      }
+  });
+
+  it('rests every long tune note on the chord beneath it', () => {
+    for (const p of PIECES)
+      for (const [chord, line] of p.bars) {
+        const { root } = chordTones(chord);
+        const third = chord.endsWith('m') ? 3 : 4;
+        for (const w of line.split(' ')) {
+          const [key, beats] = w.split(':');
+          if (key === 'r' || Number(beats) < 2) continue;
+          expect([0, third, 7, third === 4 ? 11 : 10], `${p.name}: ${w} over ${chord}`).toContain((pitchOf(key!) - root + 120) % 12);
+        }
+      }
+  });
+
+  it('starts Vietnamese rooms with the five-note song, and goes round for ever', () => {
+    const river = PIECES[3]!;
+    const notes = river.bars.flatMap(([, line]) => line.split(' ')).filter((w) => !w.startsWith('r')).map((w) => pitchOf(w.split(':')[0]!) % 12);
+    expect([...new Set(notes)].sort((a, b) => a - b)).toEqual([0, 2, 5, 7, 9]);
+    expect(bar(0, 5, true)).toEqual(bar(0, 3, false));
+    const round = PIECES.reduce((sum, p) => sum + played(p), 0);
+    expect(bar(round * 3 + 7, 2, false)).toEqual(bar(7, 2, false));
+  });
+
   it('silences what was queued when it stops, so tunes never overlap', () => {
     const cut: string[] = [];
-    const node = (name = ''): object => ({ connect: (to: object) => to, disconnect: () => cut.push(name), start() {}, stop() {}, frequency: param, gain: param });
-    const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
-    const ctx = { currentTime: 0, createOscillator: () => node(), createGain: () => node('gain') } as unknown as BaseAudioContext;
-    const music = new Music(ctx, node() as AudioNode, 1, 'warm');
+    const param = { value: 1, setValueAtTime() {}, setTargetAtTime() {} };
+    const node = (name = ''): object => ({ connect: (to: object) => to, disconnect: () => cut.push(name), start() {}, stop() {}, playbackRate: param, gain: param });
+    const ctx = { currentTime: 0, createBufferSource: () => node(), createGain: () => node('gain') } as unknown as BaseAudioContext;
+    const music = new Music(ctx, node() as AudioNode, new Map([[60, {} as AudioBuffer]]), 1, false);
     music.fill(5);
     music.stop();
     expect(cut).toEqual(['gain']);
   });
 
-  it('is the same for the same room and differs between rooms', () => {
-    expect(bar(5, 7, 'warm')).toEqual(bar(5, 7, 'warm'));
-    const tune = (seed: number) => Array.from({ length: 8 }, (_, n) => bar(n, seed, 'warm'));
-    expect(tune(1)).not.toEqual(tune(2));
-  });
-
-  it('keeps every note inside its bar, audible and in range', () => {
-    for (const scale of ['warm', 'viet'] as const)
-      for (let seed = 0; seed < 40; seed++)
-        for (let n = 0; n < PLAY_BARS; n++)
-          for (const note of bar(n, seed, scale)) {
-            expect(note.at).toBeGreaterThanOrEqual(0);
-            expect(note.at).toBeLessThan(BEATS);
-            expect(note.length).toBeGreaterThan(0);
-            expect(note.volume).toBeGreaterThan(0);
-            expect(note.volume).toBeLessThanOrEqual(1);
-            expect(hz(note.pitch)).toBeGreaterThan(75);
-            expect(hz(note.pitch)).toBeLessThan(1200);
-          }
-  });
-
-  it('plays only the five notes of the Vietnamese scale in the tune', () => {
-    const used = new Set(Array.from({ length: 200 }, (_, i) => bar(i % PLAY_BARS, i, 'viet')).flat().filter((x) => x.voice === 'lead').map((x) => x.pitch % 12));
-    expect([...used].sort((a, b) => a - b)).toEqual([0, 2, 5, 7, 9]);
-  });
-
-  it('rests now and then', () => {
-    for (let i = 0; i < REST_BARS; i++) expect(bar(PLAY_BARS + i, 3, 'warm')).toEqual([]);
-    expect(bar(PLAY_BARS + REST_BARS, 3, 'warm').length).toBeGreaterThan(0);
+  it('has a recording near every note', () => {
+    const recorded = readdirSync('src/audio/piano').map((f) => parseInt(f));
+    for (let first = 0; first < PIECES.length; first++)
+      for (let n = 0; n < played(PIECES[first]!); n++) for (const x of bar(n, first, false).notes) expect(Math.min(...recorded.map((r) => Math.abs(r - x.pitch)))).toBeLessThanOrEqual(2);
   });
 });
 

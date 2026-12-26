@@ -9,19 +9,26 @@ import { makePaperArray } from './papers';
 
 const WALL = 0.14;
 
+/** Textures every room shares: slow to draw, so a second view of a room borrows them. */
+export interface Looks {
+  grain: ReturnType<typeof makeGrain>;
+  floors: ReturnType<typeof makeFloorArray>;
+  papers: ReturnType<typeof makePaperArray>;
+}
+
 /** Builds the dollhouse and hides whichever walls stand between the camera and the room. */
 export class RoomView {
   readonly group = new THREE.Group();
   readonly views: SurfaceView[] = [];
   private readonly walls: { surface: Surface; group: THREE.Group }[] = [];
-  private readonly grain = makeGrain();
-  private readonly floors = makeFloorArray();
-  private readonly papers = makePaperArray();
+  private readonly looks: Looks;
   /** What shows through the windows. */
   private readonly sky = new THREE.MeshBasicMaterial();
   private readonly owned: (THREE.BufferGeometry | THREE.Material)[] = [];
 
-  constructor(level: LevelDef, surfaces: readonly Surface[]) {
+  constructor(level: LevelDef, surfaces: readonly Surface[], private readonly lender?: RoomView) {
+    this.looks = lender?.looks ?? { grain: makeGrain(), floors: makeFloorArray(), papers: makePaperArray() };
+    const { grain, floors, papers } = this.looks;
     const { width: W, depth: D, height: H } = level.room;
     const plaster = this.own(new THREE.MeshStandardMaterial({ color: '#e9d8bd', roughness: 0.95 }));
     const wood = this.own(new THREE.MeshStandardMaterial({ color: level.frame, roughness: 0.7 }));
@@ -36,7 +43,7 @@ export class RoomView {
 
     const groups = new Map<string, THREE.Group>();
     for (const s of surfaces) {
-      const view = new SurfaceView(s, this.grain, this.floors, this.papers, level.wall === 'brick');
+      const view = new SurfaceView(s, grain, floors, papers, level.wall === 'brick');
       this.views.push(view);
       if (s.kind === 'floor') {
         this.group.add(view.mesh);
@@ -181,9 +188,7 @@ export class RoomView {
     this.views.forEach((v) => v.dispose());
     this.owned.forEach((o) => o.dispose());
     this.sky.dispose();
-    this.grain.dispose();
-    this.floors.dispose();
-    this.papers.dispose();
+    if (!this.lender) for (const t of Object.values(this.looks)) t.dispose();
     this.group.removeFromParent();
   }
 

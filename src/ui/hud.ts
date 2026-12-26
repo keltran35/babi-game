@@ -262,8 +262,11 @@ export class Hud {
     indices.forEach((index, i) => {
       const [name, picture] = look(index);
       const b = el('button', 'floor', '', box);
-      const art = el('span', 'floor-art', '', b);
-      art.style.backgroundImage = `url(${picture.toDataURL()})`;
+      // Two repeats each way, at the sharpness of a Retina screen.
+      const art = el('canvas', 'floor-art', '', b);
+      art.width = art.height = 104;
+      const g = art.getContext('2d')!;
+      for (const x of [0, 52]) for (const y of [0, 52]) g.drawImage(picture, x, y, 52, 52);
       el('span', '', name, b);
       b.ariaPressed = String(i === 0);
       b.onclick = () => {

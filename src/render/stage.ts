@@ -22,9 +22,14 @@ export class Stage {
   private last = 0;
   fps = 0;
   onFrame: (dt: number) => void = () => {};
+  /** The room has appeared; anything that can wait until then should. */
+  onShown: () => void = () => {};
+  private shown = false;
 
   constructor(canvas: HTMLCanvasElement, room: LevelDef['room']) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // Asking for the build log waits for the shader compiler; only worth it when looking for trouble.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
@@ -151,8 +156,13 @@ export class Stage {
       this.slow = 0;
       return;
     }
+    if (!this.shown && !this.prepared) return;
     this.needsFrame = false;
     this.renderer.render(this.scene, this.camera);
+    if (!this.shown) {
+      this.shown = true;
+      this.onShown();
+    }
     if (ms < 250) this.adapt(ms);
   }
 

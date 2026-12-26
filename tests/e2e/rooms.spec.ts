@@ -50,10 +50,9 @@ for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nha
     expect(triangles).toBeLessThanOrEqual(200_000);
   });
 
-test('the menu offers every style and remembers progress', async ({ page }, info) => {
+test('the menu offers every style and remembers progress', async ({ page }) => {
   await page.goto('/?debug');
   await expect(page.locator('.room')).toHaveCount(20); // ten styles, six shops, two orders of each kind
-  await page.screenshot({ path: info.outputPath('menu.png') });
   await page.locator('.room', { hasText: 'Xưởng Bauhaus' }).click();
   await ready(page);
   expect(await page.evaluate(() => (window as unknown as W).__game.level.id)).toBe('bauhaus');
@@ -62,7 +61,6 @@ test('the menu offers every style and remembers progress', async ({ page }, info
   await expect(page.locator('.room', { hasText: 'Xưởng Bauhaus' })).toContainText('Đang làm');
   await expect(page.locator('.room', { hasText: 'Căn gác' })).toContainText('Chưa bắt đầu');
   await expect(page.locator('.room img')).toHaveCount(1);
-  await page.screenshot({ path: info.outputPath('menu-progress.png') });
 });
 
 test('a mixed colour can be painted, saved and found again', async ({ page }, info) => {

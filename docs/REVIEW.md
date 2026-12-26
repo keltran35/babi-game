@@ -67,3 +67,14 @@
 | Chụp ảnh khi đang chọn đồ thì nút xoay, cất vẫn hiện mà không chạy | Sửa, có e2e |
 | Chụp ảnh lỗi giữa chừng làm phòng méo hình, không báo gì | Sửa, có e2e |
 | Thông báo lưu ảnh lỗi nằm khuất sau khung ảnh | Sửa |
+
+## M5.1: nhạc piano và tốc độ
+| Vấn đề | Xử lý |
+|---|---|
+| Nhạc sinh ngẫu nhiên nghe lạc nốt | Bỏ; thay bằng 4 bản soạn sẵn, test cấm nốt ngân dài chỏi nhau |
+| Mở phòng chậm (7,2 giây với CPU chậm 4 lần) | Sửa: vẽ hoa văn bỏ phần nằm ngoài ô (hình giống hệt từng byte), không mã hoá PNG, shader dựng ở luồng phụ; còn 3,5 đến 4,6 giây |
+| Chạm lần đầu khựng 0,5 giây | Sửa: mở âm thanh ngay khi phòng vừa hiện |
+| Tiếng bấm nút trước lần chạm đầu bị dồn lại kêu cùng lúc | Sửa |
+| Một mẫu piano tải lỗi thì mất nhạc cả buổi | Sửa: lần chạm sau tự tải lại, có e2e |
+| Tiếng vang lặp mỗi 0,24 giây vì hàm ngẫu nhiên tràn số | Sửa, tạo lại mẫu |
+| Hai test e2e chỉ trượt trên máy CI | Sửa: so sánh số thực có sai số, bỏ ảnh chụp không dùng |

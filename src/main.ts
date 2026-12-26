@@ -193,6 +193,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   });
   hud.setTool(game.tool);
   hud.time(game.time);
+  root.addEventListener('click', () => game.sfx.unlock(), true); // buttons may be touched before the room is
   const prefs = soundPrefs();
   game.sfx.muted = prefs.muted;
   game.sfx.musicOn = prefs.music;

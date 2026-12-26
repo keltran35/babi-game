@@ -112,7 +112,7 @@ export class Game {
     this.step = this.currentStep();
     this.tool = STEP_TOOL[this.step];
 
-    this.sfx = new Sfx(level.seed, FOLK.has(level.style) ? 'viet' : 'warm');
+    this.sfx = new Sfx(level.seed, FOLK.has(level.style));
     this.sfx.time = this.time;
     this.stage = new Stage(canvas, level.room);
     this.rig = new CameraRig(this.stage.camera, level.room);
@@ -190,7 +190,11 @@ export class Game {
     this.brush.pressureSupported = () => this.source.reading.pressureSupported;
     document.addEventListener('visibilitychange', () => this.sfx.setHidden(document.hidden));
     this.updateVisibility();
-    this.warmLamps();
+    this.stage.prepare();
+    this.stage.onShown = () => {
+      this.warmLamps();
+      this.sfx.prepare();
+    };
     this.stage.onFrame = (dt) => this.frame(dt);
     this.emitProgress();
     this.emitActions();
@@ -285,7 +289,7 @@ export class Game {
       const square = this.stage.picture(900, 900, 1.2);
       const surfaces = buildSurfaces(this.level);
       if (this.sound) for (const s of surfaces) s.mask.settle(Channel.Damage, 255);
-      const room = (found.room = new RoomView(this.level, surfaces));
+      const room = (found.room = new RoomView(this.level, surfaces, this.room));
       const items = (found.items = new ItemsView(new RoomItems(this.level, surfaces, this.catalog), surfaces));
       const day = lightAt('day', this.level.look);
       room.views.forEach((v) => v.sync());

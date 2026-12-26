@@ -40,11 +40,14 @@ export const clouds = (g: CanvasRenderingContext2D, seed: number, n: number, col
   for (let i = 0; i < n; i++) {
     const [x, y, r] = [rnd() * S, rnd() * S, min + rnd() * (max - min)];
     for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
-      const fade = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      const [cx, cy] = [x + ox, y + oy];
+      if (cx < -r || cx > S + r || cy < -r || cy > S + r) continue; // nothing of it shows
+      const fade = g.createRadialGradient(cx, cy, 0, cx, cy, r);
       fade.addColorStop(0, `rgba(${colors[i % colors.length]},${alpha})`);
       fade.addColorStop(1, `rgba(${colors[i % colors.length]},0)`);
       g.fillStyle = fade;
-      g.fillRect(0, 0, S, S);
+      const [left, top] = [Math.max(0, Math.floor(cx - r)), Math.max(0, Math.floor(cy - r))];
+      g.fillRect(left, top, Math.min(S, Math.ceil(cx + r)) - left, Math.min(S, Math.ceil(cy + r)) - top);
     }
   }
 };
