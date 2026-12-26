@@ -206,3 +206,23 @@ test('a stool carried out of the shop stands on the pavement and is still there 
   await ready(page);
   expect((await placed(page)).filter((p) => p.y < 0)).toEqual(out);
 });
+
+test('things on the pavement cannot be grabbed through the front wall', async ({ page }) => {
+  await page.goto('/?room=pho&debug');
+  await ready(page);
+  const grabs = await page.evaluate(async () => {
+    const g = (window as unknown as W).__game;
+    g.items.restore({ trash: [], stored: [], placed: [{ uid: 'x:1', item: 't-fridge', on: 'floor', x: 0.4, y: -0.7, rot: 0, level: 0 }, { uid: 'x:2', item: 't-fridge', on: 'floor', x: 3, y: -0.7, rot: 0, level: 0 }] });
+    g.hand.select(null);
+    const view = (g as unknown as { itemsView: { pick(ray: unknown): { uid: string } | null; positionOf(uid: string): { x: number; y: number; z: number } } }).itemsView;
+    const cam = g.stage.camera.position;
+    const ray = (from: number[], uid: string) => {
+      const at = view.positionOf(uid);
+      const origin = cam.clone().set(from[0]!, from[1]!, from[2]!);
+      return view.pick({ origin, direction: cam.clone().set(at.x, 1, at.z).sub(origin).normalize() })?.uid ?? null;
+    };
+    const side = (g.level.room.width) / 2;
+    return [ray([0.4 - side, 2.5, -2], 'x:1'), ray([3 - side, 2.5, -2], 'x:2'), ray([0.4 - side, 5, 8], 'x:1')];
+  });
+  expect(grabs).toEqual([null, 'x:2', 'x:1']); // behind the pillar, through the opening, from the street
+});

@@ -100,3 +100,10 @@
 | Dải giấy còn thiếu cạnh cửa sổ bị chia đôi hai mẫu; giấy lốm đốm trên phần sơn | Sửa, có unit test |
 | Save cũ: sơn rất nhạt bị tính là xong, tường đang tự hoàn tất bị loang | Sửa, có unit test |
 | Bản cũ hiểu nhầm tường nhiều màu là giấy dán | Sửa: save lên phiên bản 5, bản cũ báo save mới hơn |
+
+## Cửa, vỉa hè và sân
+| Vấn đề | Xử lý |
+|---|---|
+| Đồ trượt, bị bấm hoặc được đặt xuyên qua tường mặt tiền | Sửa; trượt và đặt có unit test |
+| Đồ từ Kho đồ treo đúng chỗ cửa có thể mất khi mở save cũ | Sửa: không còn chỗ thì để nguyên, có unit test |
+| Dán giấy tự hoàn tất khi còn thiếu dải trên cửa | Sửa: ngưỡng 98% cho giấy dán |

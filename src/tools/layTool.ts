@@ -4,7 +4,8 @@ import type { Aimer } from './aimer';
 
 export const TILE = 0.5; // metres
 const STRIP = 0.5;
-const FINISH_AT = 0.96; // above the brushes' 0.95: beside a wide window one missing strip is only 4%
+/** Above the brushes' 0.95: over a door or beside a wide window one missing strip is only 3 or 4% of the wall. */
+const FINISH_AT: Record<LayMode, number> = { tile: 0.96, paper: 0.98 };
 
 export type LayRefusal = 'not-floor' | 'floor-dirty' | 'not-wall' | 'dirty' | 'broken';
 export type LayMode = 'tile' | 'paper';
@@ -74,7 +75,7 @@ export class LayTool {
       : f.mask.hang(Math.floor(x / STRIP) * STRIP, STRIP, pattern);
     if (!n) return;
     this.changed += n;
-    if (!f.paintDone && (this.held === 'tile' ? f.mask.layProgress() : f.mask.paintProgress()) >= FINISH_AT) {
+    if (!f.paintDone && (this.held === 'tile' ? f.mask.layProgress() : f.mask.paintProgress()) >= FINISH_AT[this.held]) {
       if (this.held === 'tile') f.mask.layRest(pattern);
       else f.mask.hangRest(pattern);
       f.paintDone = true;

@@ -87,6 +87,21 @@ describe('things outside', () => {
     expect(aim(3, 0.6).y).toBeLessThan(0); // the way out
   });
 
+  it('are not reached through the wall, whether by sliding aside or by pointing', () => {
+    const { items } = open(pho);
+    const { width: W, depth: D } = pho.room;
+    items.put({ ...stool, uid: 'x:5', x: 0.3, y: 0.16 });
+    const beside = items.settle({ ...stool, x: 0.3, y: 0.05 });
+    expect(items.fits(beside)).toBe(true);
+    expect(beside.y).toBeGreaterThan(0);
+
+    items.put({ ...stool, uid: 'x:6', item: 'p-table', x: 0.6, y: -0.9 });
+    const from: Vec3 = [0.6 - W / 2, 3, -D / 2];
+    const to: Vec3 = [0.6 - W / 2, 0.72, D / 2 + 0.9];
+    const bowl = items.aim({ ...stool, uid: 'x:7', item: 'p-bowl', x: 1, y: 1 }, from, to.map((v, k) => v - from[k]!) as unknown as Vec3)!;
+    expect([items.isOutside(bowl.x, bowl.y), bowl.on]).toEqual([false, 'floor']);
+  });
+
   it('survive saving', () => {
     const { items } = open(pho);
     const p = items.settle({ ...stool, x: 3, y: -1 });
@@ -111,6 +126,16 @@ describe('rooms saved before there were doors', () => {
     expect(items.fits(now)).toBe(true);
     expect(now.on).toBe(o.wall);
     expect(items.find('x:2')).toEqual(chair);
+  });
+
+  it('never lose a piece from the store room, even with no other place to hang it', () => {
+    const { items } = open(attic);
+    const o = openingOf(attic)!;
+    const placed = [{ uid: 'x:1', item: 'x-star', on: o.wall, x: o.x + o.w / 2, y: 1.6, rot: 0, level: 0 }];
+    items.restore({ trash: [], stored: [], placed });
+    items.fits = () => false;
+    items.clearDoorway();
+    expect(items.placed).toEqual(placed);
   });
 
   it('do not get stuck on dirt that was only where the door is', () => {

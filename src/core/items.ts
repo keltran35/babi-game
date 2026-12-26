@@ -64,6 +64,7 @@ const GRID = 0.05;
 const TURN = Math.PI / 12;
 const FINE = 0.01; // small things on furniture
 const SLACK = 0.003; // touching is fine
+const EDGE = 1e-6; // rounding
 const MAX_EXTRAS = 30; // keeps draw calls inside the budget
 const EXTRA = /^x:(\d+)$/;
 const BOARD = 0.03; // thickness of a shelf board
@@ -212,7 +213,7 @@ export class RoomItems {
     }
   }
 
-  /** Moves what hung where a door is now, in rooms saved before there were doors. What fits nowhere goes back in its box. */
+  /** Moves what hung where a door is now, in rooms saved before there were doors. What fits nowhere goes back in its box, or stays if it has none. */
   clearDoorway(): void {
     for (const p of this.placedList.filter((q) => this.def(q).kind === 'wall' && this.inDoorway(q))) {
       const spots = [p];
@@ -221,6 +222,7 @@ export class RoomItems {
       this.placedList = this.placedList.filter((q) => q !== p);
       const free = spots.map((s) => this.settle(s)).find((s) => this.fits(s));
       if (free) this.placedList.push(free);
+      else if (this.isExtra(p)) this.placedList.push(p);
     }
   }
 
@@ -232,7 +234,7 @@ export class RoomItems {
   /** Beyond the front wall of a room that has something out there. */
   isOutside(x: number, y: number): boolean {
     const { width: W, depth: D } = this.level.room;
-    return this.yard !== null && { south: y < 0, north: y > D, west: x < 0, east: x > W }[this.opening!.wall]!;
+    return this.yard !== null && { south: y < -EDGE, north: y > D + EDGE, west: x < -EDGE, east: x > W + EDGE }[this.opening!.wall]!;
   }
 
   /** Removes trash within `radius` of the floor path from a to b, so fast sweeps miss nothing. */
@@ -304,21 +306,22 @@ export class RoomItems {
       }
       return hit ? this.settle(this.ontoNearestWall(p, hit.x, hit.y, from)) : null;
     }
+    // Pointing at a wall means up against it, not at what stands on the street behind it.
+    const seen = this.yard && pickSurface(this.surfaces, from, dir);
+    const wall = seen && seen.surface.kind !== 'floor' ? seen : null;
     if (def.kind === 'small') {
       let best: { p: Placed; t: number } | null = null;
       for (const q of this.placedList) {
         if (q.uid === p.uid) continue;
         const spot = this.shelfHit(q, floor, from, dir);
-        if (spot && (!best || spot.t < best.t)) best = { p: { ...p, on: q.uid, x: spot.x, y: spot.y, level: spot.level }, t: spot.t };
+        if (spot && spot.t < (wall?.distance ?? Infinity) && (!best || spot.t < best.t)) best = { p: { ...p, on: q.uid, x: spot.x, y: spot.y, level: spot.level }, t: spot.t };
       }
       if (best) return this.settle(best.p);
     }
     const hit = hitPlane(floor, from, dir);
     if (!hit) return null;
     const to = { ...p, on: 'floor', x: hit.x + offset[0], y: hit.y + offset[1], level: 0 };
-    // Pointing at a wall means up against it, not out on the street behind it.
-    const seen = this.yard && pickSurface(this.surfaces, from, dir);
-    if (seen && seen.surface.kind !== 'floor') {
+    if (wall) {
       to.x = within(to.x, 0, this.level.room.width);
       to.y = within(to.y, 0, this.level.room.depth);
     }
@@ -358,6 +361,9 @@ export class RoomItems {
     const at = (x: number, y: number, step = GRID) => this.clamp({ ...p, x: snap(x, step), y: snap(y, step) });
     const want = at(p.x, p.y, onItem ? FINE : GRID);
     if (this.fits(want)) return want;
+    // Sliding aside must not carry a thing through the front wall.
+    const out = p.on === 'floor' && this.isOutside(want.x, want.y);
+    const sameSide = (c: Placed) => p.on !== 'floor' || this.isOutside(c.x, c.y) === out;
     // On a shelf, sideways first and in fine steps: books end up snug against each other.
     if (onItem)
       for (let i = 1; i <= 40; i++)
@@ -373,7 +379,7 @@ export class RoomItems {
           if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
           const c = at(p.x + i * GRID, p.y + j * GRID);
           const d = Math.hypot(c.x - p.x, c.y - p.y);
-          if (d < bestD && this.fits(c)) {
+          if (d < bestD && sameSide(c) && this.fits(c)) {
             best = c;
             bestD = d;
           }
