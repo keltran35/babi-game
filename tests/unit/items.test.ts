@@ -37,6 +37,27 @@ describe('boxes', () => {
   });
 });
 
+describe('boxes added by an update', () => {
+  const d = level.boxes.find((b) => b.id === 'd')!;
+  it('step aside for furniture that already stands there', () => {
+    items.delivered = true;
+    const cabinet = at('b:1', 'cabinet', 4.4, 1.8);
+    items.put(cabinet);
+    expect(items.fits(cabinet)).toBe(false);
+    items.clearBoxes();
+    expect(items.fits(cabinet)).toBe(true);
+    const moved = items.openBoxes().find((b) => b.id === 'd')!;
+    expect(Math.hypot(moved.x - d.x, moved.y - d.y)).toBeLessThan(1.5);
+    for (const o of items.openBoxes()) if (o.id !== 'd') expect(Math.max(Math.abs(o.x - moved.x), Math.abs(o.y - moved.y))).toBeGreaterThan(0.59);
+  });
+
+  it('stay put when nothing is in the way', () => {
+    items.delivered = true;
+    items.clearBoxes();
+    expect(items.openBoxes()).toEqual(level.boxes);
+  });
+});
+
 describe('placement', () => {
   it('keeps furniture inside the room, also when rotated', () => {
     expect(items.settle(at('a:1', 'bed', -3, 99))).toMatchObject({ x: 0.65, y: 3 });
@@ -133,7 +154,19 @@ describe('shelves', () => {
   });
 });
 
+it('books stop at the side panels, except on the open top', () => {
+  items.put(at('b:0', 'shelf', 2.5, 3.8));
+  const book = (level: number) => items.settle({ ...at('d:0', 'book1', 5, 0, 0, 'b:0'), level });
+  expect(book(1).x).toBeCloseTo(0.45 - 0.04 - 0.02);
+  expect(book(4).x).toBeCloseTo(0.45 - 0.02);
+});
+
 describe('store room', () => {
+  it('hangs things only on walls in view', () => {
+    expect(items.addExtra('clock', (w) => w === 'east')!.on).toBe('east');
+    expect(items.addExtra('clock', () => false)).toBeNull();
+  });
+
   it('adds extras up to a limit, and storing takes along what stands on top', () => {
     items.put(at('a:2', 'desk', 2, 2));
     items.put({ ...at('c:0', 'fan', 0, 0), on: 'a:2' });

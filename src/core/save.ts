@@ -3,7 +3,7 @@ import type { Rgb } from './surfaceMask';
 import { MASK_SIZE } from './surfaceMask';
 import type { Surface } from './room';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 const N = MASK_SIZE * MASK_SIZE;
 
 export interface SurfaceSave {
@@ -59,6 +59,14 @@ const migrations: Record<number, (old: SaveData) => SaveData> = {
       },
     },
   }),
+  // 2 → 3: early version 2 saves could keep a version 1 floor, whose white (255) is not a pattern number.
+  2: (old) => {
+    const floor = old.surfaces.floor;
+    if (!floor) return { ...old, meta: { ...old.meta, schemaVersion: 3 } };
+    const base = floor.base.slice();
+    for (let i = 0; i < base.length; i += 3) if (base[i] === 255) base.fill(0, i, i + 3);
+    return { surfaces: { ...old.surfaces, floor: { ...floor, base } }, meta: { ...old.meta, schemaVersion: 3 } };
+  },
 };
 
 /** Upgrades and checks a save from disk or from a file the player picked. Throws SaveError. */

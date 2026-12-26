@@ -7,7 +7,7 @@ import { PaintPanel } from './paintPanel';
 
 export interface HudActions {
   tool(id: ToolId): void;
-  color(hex: string): void;
+  color(hex: string, live: boolean): void;
   floor(pattern: number): void;
   hint(): void;
   mute(muted: boolean): void;
@@ -63,7 +63,7 @@ export class Hud {
     this.button(bar, '💡', 'Gợi ý', () => act.hint());
     this.depotBtn = this.button(bar, '🪑', 'Kho đồ', () => act.depot());
 
-    const paint = new PaintPanel(level.paints, (hex) => act.color(hex)).root;
+    const paint = new PaintPanel(level.paints, (hex, live) => act.color(hex, live)).root;
     const floor = this.floorPanel(level);
     root.append(paint, floor);
     this.panels = { paint, tile: floor };

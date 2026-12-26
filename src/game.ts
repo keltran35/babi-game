@@ -161,9 +161,15 @@ export class Game {
     this.emitActions();
   }
 
-  setColor(hex: string): void {
+  /** `live`: one of many small changes while the player drags in the mixer. */
+  setColor(hex: string, live = false): void {
     this.brush.color = hex;
-    this.setTool('paint');
+    if (live) this.stage.invalidate();
+    else this.setTool('paint');
+  }
+
+  fetch(item: string): void {
+    this.hand.fetch(item, (wall) => this.room.isWallVisible(wall));
   }
 
   setFloor(pattern: number): void {
@@ -230,6 +236,7 @@ export class Game {
     this.items.restore(saved.meta.items);
     // Saved between finishing the last wall and the delivery.
     if (this.currentStep() === 'furnish') this.items.delivered = true;
+    this.items.clearBoxes();
   }
 
   private endGesture(): void {

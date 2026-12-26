@@ -186,6 +186,20 @@ export class SurfaceMask {
     return changed;
   }
 
+  /** Lays every square that is still old floor. */
+  layRest(pattern: number): void {
+    for (let k = 0; k < N; k++) {
+      if (this.base[k * 4 + 1] === 255) continue;
+      this.base[k * 4] = pattern;
+      this.base[k * 4 + 1] = 255;
+      this.data[k * 4 + 2] = 255;
+    }
+    this.laid = N;
+    this.wet = true;
+    this.dataVersion++;
+    this.baseVersion++;
+  }
+
   layProgress(): number {
     return this.laid / N;
   }

@@ -14,6 +14,8 @@ export interface ItemDef {
   h: number;
   /** Heights of usable boards, lowest first, if things can stand on it. More than one = open-fronted shelf. */
   tops?: number[];
+  /** Thickness of solid side panels; boards below the top one end there. */
+  side?: number;
 }
 
 /**
@@ -76,6 +78,7 @@ export class RoomItems {
   private trashLeft: Set<number>;
   private placedList: Placed[] = [];
   private stored = new Set<string>();
+  private boxes: LevelDef['boxes'];
   /** Boxes are delivered once cleaning and painting are done. */
   delivered = false;
   readonly total: number;
@@ -85,6 +88,7 @@ export class RoomItems {
     for (const b of level.boxes)
       for (const id of b.items) if (!this.defs.has(id)) throw new Error(`Box ${b.id}: unknown item "${id}"`);
     this.total = level.boxes.reduce((n, b) => n + b.items.length, 0);
+    this.boxes = level.boxes;
     this.allTrash = scatter(level);
     this.trashLeft = new Set(this.allTrash.map((t) => t.id));
   }
@@ -121,8 +125,8 @@ export class RoomItems {
     return this.total - this.level.boxes.reduce((n, b) => n + this.packed(b.id).length, 0);
   }
 
-  /** Adds a piece from the store room at a free spot near the middle. Null when full or nothing fits. */
-  addExtra(item: string): Placed | null {
+  /** Adds a piece from the store room at a free spot near the middle, or on a wall in view. Null when full or nothing fits. */
+  addExtra(item: string, inView: (wall: string) => boolean = () => true): Placed | null {
     const def = this.defs.get(item);
     const extras = this.placedList.flatMap((p) => EXTRA.exec(p.uid)?.[1] ?? []).map(Number);
     if (!def || extras.length >= MAX_EXTRAS) return null;
@@ -130,7 +134,7 @@ export class RoomItems {
     const base = { uid: `x:${Math.max(0, ...extras) + 1}`, item, rot: 0, level: 0 };
     const spots: Placed[] = [];
     if (def.kind === 'wall') {
-      for (const s of this.surfaces) if (s.kind === 'wall') for (let x = 0.4; x < s.width; x += 0.4) spots.push({ ...base, on: s.id, x, y: 1.6 });
+      for (const s of this.surfaces) if (s.kind === 'wall' && inView(s.id)) for (let x = 0.4; x < s.width; x += 0.4) spots.push({ ...base, on: s.id, x, y: 1.6 });
     } else {
       for (let x = 0.3; x < W; x += 0.3) for (let y = 0.3; y < D; y += 0.3) spots.push({ ...base, on: 'floor', x, y });
       spots.sort((a, b) => Math.hypot(a.x - W / 2, a.y - D / 2) - Math.hypot(b.x - W / 2, b.y - D / 2));
@@ -147,7 +151,32 @@ export class RoomItems {
   }
 
   openBoxes(): LevelDef['boxes'] {
-    return this.delivered ? this.level.boxes.filter((b) => this.packed(b.id).length > 0) : [];
+    return this.delivered ? this.boxes.filter((b) => this.packed(b.id).length > 0) : [];
+  }
+
+  /**
+   * Moves boxes that would stand inside furniture. Needed after loading: an update can add boxes
+   * to a room that is already furnished.
+   */
+  clearBoxes(): void {
+    this.boxes = this.level.boxes;
+    const { width: W, depth: D } = this.level.room;
+    const h = BOX_SIZE / 2;
+    const at = (x: number, y: number): Rect => ({ x, y, w: BOX_SIZE, h: BOX_SIZE, rot: 0 });
+    for (const b of this.openBoxes()) {
+      const taken = [
+        ...this.placedList.filter((p) => p.on === 'floor' && this.def(p).kind !== 'flat').map((p) => this.rect(p)),
+        ...this.openBoxes().filter((o) => o.id !== b.id).map((o) => at(o.x, o.y)),
+      ];
+      const free = (x: number, y: number) => !taken.some((r) => overlap(at(x, y), r));
+      if (free(b.x, b.y)) continue;
+      const spots: [number, number][] = [];
+      for (let x = h; x <= W - h; x += 0.1) for (let y = h; y <= D - h; y += 0.1) spots.push([x, y]);
+      const spot = spots.filter(([x, y]) => free(x, y)).sort((p, q) => Math.hypot(p[0] - b.x, p[1] - b.y) - Math.hypot(q[0] - b.x, q[1] - b.y))[0];
+      if (spot) this.boxes = this.boxes.map((o) => (o.id === b.id ? { ...o, x: spot[0], y: spot[1] } : o));
+      // Packed to the walls: the store room has the same pieces.
+      else for (const c of this.packed(b.id)) this.stored.add(c.uid);
+    }
   }
 
   /** Removes trash within `radius` of the floor path from a to b, so fast sweeps miss nothing. */
@@ -343,7 +372,8 @@ export class RoomItems {
     const base = this.find(p.on);
     const b = base && this.def(base);
     const surface = this.surfaces.find((q) => q.id === p.on);
-    const [x0, x1, y0, y1] = b ? [-b.w / 2, b.w / 2, -b.d / 2, b.d / 2] : [0, surface?.width ?? 0, 0, surface?.height ?? 0];
+    const side = b?.side && p.level < b.tops!.length - 1 ? b.side : 0;
+    const [x0, x1, y0, y1] = b ? [side - b.w / 2, b.w / 2 - side, -b.d / 2, b.d / 2] : [0, surface?.width ?? 0, 0, surface?.height ?? 0];
     return { ...p, x: within(p.x, x0 + hx, x1 - hx), y: within(p.y, y0 + hy, y1 - hy) };
   }
 

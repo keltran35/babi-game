@@ -1,5 +1,5 @@
 import { openDB, type IDBPDatabase } from 'idb';
-import { readSave, type MetaSave, type SaveData, type SurfaceSave } from '../core/save';
+import { SCHEMA_VERSION, readSave, type MetaSave, type SaveData, type SurfaceSave } from '../core/save';
 
 const DB = 'babi';
 const DELAY = 400;
@@ -18,6 +18,8 @@ export interface RoomSummary {
 export class SaveSlot {
   private readonly dirty = new Set<string>();
   private pending = false;
+  /** The last write failed, so the newest changes exist only in memory. */
+  failing = false;
   private timer = 0;
   private queue: Promise<void> = Promise.resolve();
   private source: SaveSource | null = null;
@@ -67,7 +69,10 @@ export class SaveSlot {
     const range = this.range();
     const [keys, values] = await Promise.all([tx.objectStore('surfaces').getAllKeys(range), tx.objectStore('surfaces').getAll(range)]);
     const prefix = this.levelId.length + 1;
-    return readSave({ meta, surfaces: Object.fromEntries(keys.map((k, i) => [String(k).slice(prefix), values[i]])) });
+    const data = readSave({ meta, surfaces: Object.fromEntries(keys.map((k, i) => [String(k).slice(prefix), values[i]])) });
+    // The next save stamps the new version on everything, so upgraded surfaces must go with it.
+    if (meta.schemaVersion !== SCHEMA_VERSION) for (const id of Object.keys(data.surfaces)) this.dirty.add(id);
+    return data;
   }
 
   /** Starts autosaving from `source`. Until then nothing is ever written. */
@@ -97,10 +102,11 @@ export class SaveSlot {
     const surfaces = ids.map((id) => [id, src.surface(id)] as const);
     this.queue = this.queue
       .then(() => this.write(meta, surfaces, false))
+      .then(() => void (this.failing = false))
       .catch((e: unknown) => {
         // Keep the changes marked so the next save retries them.
         ids.forEach((id) => this.dirty.add(id));
-        this.pending = true;
+        this.pending = this.failing = true;
         this.onError(e);
       });
     return this.queue;

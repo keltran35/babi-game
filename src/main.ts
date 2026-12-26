@@ -95,7 +95,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   };
   const hud = new Hud(root, level, {
     tool: (t) => game.setTool(t),
-    color: (c) => game.setColor(c),
+    color: (c, live) => game.setColor(c, live),
     floor: (f) => game.setFloor(f),
     store: () => game.hand.store(),
     depot: () => depot.toggle(),
@@ -113,13 +113,14 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const depot = new Depot(catalog as ItemDef[], level.style, (id) => {
     hud.setTool('hand');
     game.setTool('hand');
-    game.hand.fetch(id);
+    game.fetch(id);
   });
   root.append(depot.root);
   const leave = async () => {
     game.takeThumb();
     await slot?.flush();
-    go(null);
+    if (slot?.failing) hud.prompt('Chưa lưu được. Về bây giờ sẽ mất phần vừa làm.', 'Vẫn về', () => go(null));
+    else go(null);
   };
   const importSave = async () => {
     const file = await pickFile();

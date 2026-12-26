@@ -135,3 +135,12 @@ describe('room', () => {
     expect(() => buildSurfaces({ ...level, windows: [{ wall: 'north', x: 4.5, y: 1, w: 2, h: 1, cols: 1, rows: 1 }] })).toThrow(/does not fit/);
   });
 });
+
+it('laying the rest keeps finished squares and fills every gap', () => {
+  const m = new SurfaceMask(2, 2, [0, 0, 0]);
+  m.lay(0, 0, 1, 2, 3);
+  expect(m.layProgress()).toBeCloseTo(0.5);
+  m.layRest(5);
+  expect(m.layProgress()).toBe(1);
+  expect([m.base[0], m.base[255 * 4], m.base[255 * 4 + 1]]).toEqual([3, 5, 255]);
+});

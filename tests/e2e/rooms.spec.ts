@@ -119,3 +119,78 @@ test('books line up on a shelf; the store room adds and removes pieces', async (
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   expect(await placed(page)).toHaveLength(n + 1);
 });
+
+test('an old save is upgraded for good, not only until the next autosave', async ({ page }) => {
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+  await page.evaluate(async () => {
+    const slot = (window as unknown as { __save: { db: IDBDatabase; mark(id?: string): void; flush(): Promise<void>; source: unknown } }).__save;
+    slot.mark('floor');
+    await slot.flush();
+    slot.source = null; // no more autosaves in this visit
+    const tx = slot.db.transaction(['meta', 'surfaces'], 'readwrite') as unknown as { objectStore(n: string): { get(k: string): Promise<never>; put(v: unknown, k: string): Promise<void> }; done: Promise<void> };
+    const meta = (await tx.objectStore('meta').get('attic')) as { items: { trash: number[]; placed: unknown[] } };
+    const floor = (await tx.objectStore('surfaces').get('attic/floor')) as { base: Uint8Array };
+    floor.base.fill(255);
+    await tx.objectStore('surfaces').put(floor, 'attic/floor');
+    await tx.objectStore('meta').put({ ...meta, schemaVersion: 1, items: { trash: meta.items.trash, placed: [] } }, 'attic');
+    await tx.done;
+  });
+  const floor = () => page.evaluate(() => Array.from((window as unknown as W).__game.surfaces.find((s) => s.id === 'floor')!.mask.base.slice(0, 3)));
+  for (let visit = 0; visit < 2; visit++) {
+    await page.reload();
+    await ready(page);
+    expect(await floor()).toEqual([0, 0, 0]);
+    await page.evaluate(async () => {
+      const slot = (window as unknown as { __save: { mark(): void; flush(): Promise<void> } }).__save;
+      slot.mark();
+      await slot.flush();
+    });
+  }
+});
+
+test('going home asks first when the room could not be saved', async ({ page }) => {
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+  await page.evaluate(() => {
+    const slot = (window as unknown as { __save: { put: unknown } }).__save;
+    slot.put = () => Promise.reject(new DOMException('full', 'QuotaExceededError'));
+  });
+  await page.getByRole('button', { name: 'Phòng', exact: true }).click();
+  await expect(page.getByText('Chưa lưu được. Về bây giờ')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('room')).toBe('attic');
+  await page.getByRole('button', { name: 'Vẫn về' }).click();
+  await expect(page.locator('.room')).toHaveCount(4);
+});
+
+test('dragging in the mixer taps once, and skipped squares are laid at the end', async ({ page }) => {
+  await page.goto('/?room=minimal&debug');
+  await ready(page);
+  await page.getByRole('button', { name: 'Sơn', exact: true }).click();
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    const w = window as unknown as { taps: number };
+    w.taps = 0;
+    const tap = g.sfx.tap.bind(g.sfx);
+    g.sfx.tap = () => (w.taps++, tap());
+  });
+  const box = (await page.locator('.mix-square').boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 150, box.y + 60, { steps: 15 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => (window as unknown as { taps: number }).taps)).toBe(1);
+
+  await page.getByRole('button', { name: 'Tay', exact: true }).click();
+  await deliver(page, false);
+  await expect(page.getByRole('button', { name: 'Lát sàn' })).toHaveAttribute('aria-pressed', 'true');
+  // All but the last square of the last row.
+  const { width: w, depth: d } = await page.evaluate(() => (window as unknown as W).__game.level.room);
+  const path: P3[] = [];
+  for (let y = 0.25, i = 0; y < d; y += 0.5, i++) {
+    const end = y + 0.5 >= d ? w - 0.7 : w - 0.1;
+    path.push([i % 2 ? end : 0.1, y, 0], [i % 2 ? 0.1 : end, y, 0]);
+  }
+  await drag(page, path);
+  expect(await page.evaluate(() => (window as unknown as W).__game.surfaces.find((s) => s.id === 'floor')!.mask.layProgress())).toBe(1);
+});

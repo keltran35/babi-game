@@ -27,3 +27,14 @@
 | Kéo đồ đang chọn lại thành xoay | Sửa: vật dưới bút được ưu tiên hơn vòng xoay, có e2e |
 | Xoay đồ sát tường bị nhảy góc | Sửa, có e2e |
 | Bấm Gợi ý hai lần làm rác lơ lửng | Sửa, có e2e |
+
+## M3
+| Vấn đề | Xử lý |
+|---|---|
+| Save từ M2: lần mở thứ hai sàn bị hỏng hình | Sửa: ghi lại mọi bề mặt sau khi nâng cấp; schema 3 tự sửa save đã hỏng, có unit test và e2e |
+| Thùng đồ mới của bản cập nhật nằm đè lên đồ đã xếp | Sửa: thùng tự né sang chỗ trống, có unit test |
+| Về menu khi lưu thất bại thì mất tiến trình mà không báo | Sửa: hỏi trước khi rời phòng, có e2e |
+| Lấy đồ treo tường từ Kho đồ có thể nằm ở bức tường đang bị ẩn | Sửa: chỉ treo lên tường đang thấy, có unit test |
+| Sách ở mép kệ chui vào trong ván hông | Sửa, có unit test |
+| Báo lát sàn xong khi vẫn còn vài ô cũ | Sửa: tự lát nốt, có e2e |
+| Kéo trong bảng pha màu kêu lách tách liên tục | Sửa, có e2e |

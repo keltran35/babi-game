@@ -15,7 +15,7 @@ export class PaintPanel {
   private readonly hue: HTMLDivElement;
   private readonly preview: HTMLDivElement;
 
-  constructor(private readonly suggested: readonly string[], private readonly pick: (hex: string) => void) {
+  constructor(private readonly suggested: readonly string[], private readonly pick: (hex: string, live: boolean) => void) {
     this.hsv = hexToHsv(suggested[0]!);
     this.mine = (loadPref(KEY) ?? '').split(',').filter((c) => HEX.test(c)).slice(0, MAX_SAVED);
     this.grid = el('div', 'swatches', '', this.root);
@@ -47,18 +47,18 @@ export class PaintPanel {
   }
 
   private track(box: HTMLElement, set: (x: number, y: number) => void): void {
-    const at = (e: PointerEvent) => {
+    const at = (e: PointerEvent, live: boolean) => {
       const r = box.getBoundingClientRect();
       const unit = (v: number) => Math.min(1, Math.max(0, v));
       set(unit((e.clientX - r.left) / r.width), unit((e.clientY - r.top) / r.height));
       this.show(false);
-      this.pick(this.hex);
+      this.pick(this.hex, live);
     };
     box.onpointerdown = (e) => {
       box.setPointerCapture(e.pointerId);
-      at(e);
+      at(e, false);
     };
-    box.onpointermove = (e) => box.hasPointerCapture(e.pointerId) && at(e);
+    box.onpointermove = (e) => box.hasPointerCapture(e.pointerId) && at(e, true);
   }
 
   private show(rebuild = true): void {
@@ -78,7 +78,7 @@ export class PaintPanel {
         b.onclick = () => {
           this.hsv = hexToHsv(c);
           this.show(false);
-          this.pick(c);
+          this.pick(c, false);
         };
       }
     }

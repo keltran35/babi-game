@@ -58,7 +58,10 @@ export class LayTool {
     const n = f.mask.lay(Math.floor(x / TILE) * TILE, Math.floor(y / TILE) * TILE, TILE, TILE, this.pattern);
     if (!n) return;
     this.changed += n;
-    if (f.mask.layProgress() >= FINISH_AT) f.paintDone = true;
+    if (!f.paintDone && f.mask.layProgress() >= FINISH_AT) {
+      f.mask.layRest(this.pattern);
+      f.paintDone = true;
+    }
     this.onLaid();
   }
 }

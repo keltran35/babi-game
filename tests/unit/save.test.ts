@@ -56,6 +56,16 @@ describe('save', () => {
     expect(items.placed).toHaveLength(2);
   });
 
+  it('repairs a version 2 save that kept a version 1 floor, and leaves new squares alone', () => {
+    const v2 = make();
+    const floor = captureSurface(buildSurfaces(level).find((x) => x.id === 'floor')!);
+    floor.base.fill(255);
+    floor.base.set([3, 255, 255], 0);
+    const data = readSave({ surfaces: { ...v2.surfaces, floor }, meta: { ...v2.meta, schemaVersion: 2 } });
+    expect([...data.surfaces.floor!.base.slice(0, 6)]).toEqual([3, 255, 255, 0, 0, 0]);
+    expect(data.surfaces.floor!.base.indexOf(255, 3)).toBe(-1);
+  });
+
   it('refuses newer and damaged saves', () => {
     const reason = (raw: unknown) => {
       try {

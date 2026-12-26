@@ -139,10 +139,10 @@ export class HandTool {
   }
 
   /** Brings a piece from the store room and selects it. */
-  fetch(item: string): void {
+  fetch(item: string, inView: (wall: string) => boolean): void {
     if (this.mode) return;
     const before = this.items.snapshot();
-    const p = this.items.addExtra(item);
+    const p = this.items.addExtra(item, inView);
     if (!p) {
       this.on.noRoom();
       return;
