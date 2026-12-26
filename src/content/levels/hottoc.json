@@ -74,7 +74,8 @@
         "h-tools": 1,
         "h-clipper": 1,
         "h-spray": 1
-      }
+      },
+      "on": "h-cabinet"
     },
     {
       "id": "guong",

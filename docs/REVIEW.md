@@ -51,3 +51,10 @@
 | Đồ trên tầng cuối của kệ có nóc chui vào ván | Sửa, có unit test |
 | Thông báo "chơi offline" đè lên lời nhắc của game | Sửa: chờ lời nhắc tắt mới hiện, có e2e |
 | E2E có thể chạy trên bản build cũ mà không ai biết | Sửa: Playwright luôn build trước khi chạy |
+
+## M4b
+| Vấn đề | Xử lý |
+|---|---|
+| Mã đồ mới trùng mã đồ Bauhaus, làm đổi phòng cũ | Sửa trước khi commit; test cấm trùng mã và canh phòng cũ không đổi |
+| Khoảng cách tới đồ treo tường tính sai chỗ | Sửa, có unit test cho cả 4 tường |
+| Nguyện vọng "bày bàn thờ" được tính cả khi bày lên bàn trà | Sửa: kiểm đúng món đồ được nêu, có unit test |

@@ -71,7 +71,8 @@
         "bm-loaf": 1,
         "bm-oplah": 1,
         "c-iced": 1
-      }
+      },
+      "on": "table"
     },
     {
       "id": "nhan",

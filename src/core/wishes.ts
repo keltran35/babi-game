@@ -176,13 +176,14 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
   const is = (d: ItemDef, name: string) => d.id === name || (d.tags?.includes(name) ?? false);
   const own = (name: string) => mine.filter((d) => is(d, name)).length;
   const possible = (s: SetWish) =>
-    Object.entries(s.together ?? {}).every(([name, k]) => own(name) >= k) && (!s.around || (own(s.around.center) > 0 && own(s.around.item) >= s.around.count)) && (!s.high || own(s.high.item) > 0);
+    Object.entries(s.together ?? {}).every(([name, k]) => own(name) >= k) && (!s.on || own(s.on) > 0) && (!s.around || (own(s.around.center) > 0 && own(s.around.item) >= s.around.count)) && (!s.high || own(s.high.item) > 0);
   const special = (level.sets ?? []).filter(possible).map((s): Candidate => ({
     id: `set-${s.id}`, text: s.text, when: true,
     met: (c) => {
       const all = (name: string) => c.items.placed.filter((p) => is(c.items.def(p), name));
-      const { together, around, high } = s;
-      if (together && !grouped(c, () => true).some((g) => Object.entries(together).every(([name, k]) => g.filter((p) => is(c.items.def(p), name)).length >= k))) return false;
+      const { together, on, around, high } = s;
+      const right = (p: Placed) => !on || is(c.items.def(c.items.find(p.on)!), on);
+      if (together && !grouped(c, () => true).some((g) => right(g[0]!) && Object.entries(together).every(([name, k]) => g.filter((p) => is(c.items.def(p), name)).length >= k))) return false;
       if (around && !all(around.center).some((p) => all(around.item).filter((q) => q !== p && gap(c, p, q) <= around.within).length >= around.count)) return false;
       return !high || all(high.item).some((p) => p.y >= high.y);
     },

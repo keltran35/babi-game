@@ -9,6 +9,8 @@ export interface SetWish {
   text: string;
   /** All on the same piece of furniture, this many of each. */
   together?: Record<string, number>;
+  /** The furniture `together` has to stand on; any if left out. */
+  on?: string;
   /** `count` of `item` within `within` metres of one `center`. */
   around?: { center: string; item: string; count: number; within: number };
   /** Hung with its middle at least this high. */

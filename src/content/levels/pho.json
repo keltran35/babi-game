@@ -82,7 +82,8 @@
       "together": {
         "p-bowl": 2,
         "p-quay": 1
-      }
+      },
+      "on": "table"
     },
     {
       "id": "dubo",
@@ -91,7 +92,8 @@
         "p-chopsticks": 1,
         "p-sauce": 1,
         "p-herbs": 1
-      }
+      },
+      "on": "table"
     },
     {
       "id": "ghe",

@@ -74,7 +74,8 @@
         "t-scale": 1,
         "t-jar": 1,
         "t-eggs": 1
-      }
+      },
+      "on": "t-counter"
     },
     {
       "id": "bien",
@@ -89,7 +90,8 @@
       "text": "Xếp kín một kệ với 7 món hàng",
       "together": {
         "hang": 7
-      }
+      },
+      "on": "shelf"
     },
     {
       "id": "giaikhat",

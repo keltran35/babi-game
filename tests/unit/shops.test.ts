@@ -1,12 +1,13 @@
 import { levelById } from '../../src/content/levels';
 import { shopOrderId } from '../../src/content/levels/orders';
 import { checkRooms } from './rooms';
+import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import catalog from '../../src/content/catalog.json';
 import { RoomItems, type ItemDef } from '../../src/core/items';
 import { buildSurfaces, type LevelDef } from '../../src/core/room';
 import { makeWishes } from '../../src/core/wishes';
-import { SHOPS, SHOP_NAMES } from '../../src/content/levels';
+import { SHOPS, SHOP_NAMES, wishCount } from '../../src/content/levels';
 
 checkRooms(Array.from({ length: 40 }, (_, i) => levelById(shopOrderId(i + 1))!));
 
@@ -64,6 +65,44 @@ it.each([['north', 3, 7.7], ['south', 5, 0.3], ['west', 6, 6], ['east', 2, 6]] a
   far.put('e-altar', 'floor', x, y);
   far.put('e-couplet', wall, along > 4 ? along - 3 : along + 3, 1.8);
   expect(far.met('caudoi')).toBe(false);
+});
+
+it('the altar is set on the altar, not on the tea table', () => {
+  const { put, met } = open('tet');
+  const [table, altar] = [put('e-table', 'floor', 2, 5), put('e-altar', 'floor', 5, 7)];
+  const set = (on: string) => [['e-fruit', -0.35], ['e-incense', 0], ['e-chung', 0.35]].forEach(([item, x]) => put(item as string, on, x as number, 0));
+  set(table);
+  expect(met('bantho')).toBe(false);
+  set(altar);
+  expect(met('bantho')).toBe(true);
+});
+
+const defs = new Map((catalog as ItemDef[]).map((d) => [d.id, d]));
+it.each(SHOPS.flatMap((s) => s.sets!.filter((w) => w.together).map((w) => [s.id, w.id] as const)))('%s: everything for "%s" fits where the owner wants it', (shop, id) => {
+  const level: LevelDef = { ...SHOPS.find((s) => s.id === shop)!, room: { width: 8, depth: 8, height: 3 } };
+  const wish = level.sets!.find((w) => w.id === id)!;
+  const stock = level.boxes.flatMap((b) => b.items).map((i) => defs.get(i)!);
+  const is = (d: ItemDef, name: string) => d.id === name || !!d.tags?.includes(name);
+  const surfaces = buildSurfaces(level);
+  const items = new RoomItems(level, surfaces, catalog as ItemDef[]);
+  const stand = stock.find((d) => (wish.on ? is(d, wish.on) : d.tags?.includes('table')))!;
+  items.put({ uid: 'x:0', item: stand.id, on: 'floor', x: 4, y: 4, rot: 0, level: 0 });
+  let n = 0;
+  for (const [name, count] of Object.entries(wish.together!))
+    for (const d of stock.filter((q) => is(q, name)).slice(0, count)) {
+      const uid = `x:${++n}`;
+      const steps = Array.from({ length: Math.ceil(stand.w / 0.02) }, (_, i) => i * 0.02 - stand.w / 2);
+      const spot = stand.tops!.flatMap((_, level) => steps.map((x) => items.settle({ uid, item: d.id, on: 'x:0', x, y: 0, rot: 0, level }))).find((p) => items.fits(p));
+      expect(spot, d.id).toBeTruthy();
+      items.put(spot!);
+    }
+  expect(makeWishes(level, catalog as ItemDef[], 10, SHOP_NAMES).find((w) => w.id === `set-${id}`)!.met({ items, surfaces })).toBe(true);
+});
+
+it('shops and shop orders that players may have started never change', () => {
+  const all = [...SHOPS, ...Array.from({ length: 60 }, (_, i) => levelById(shopOrderId(i + 1))!)];
+  const print = JSON.stringify(all.map((l) => [l, makeWishes(l, catalog as ItemDef[], wishCount(l), SHOP_NAMES).map((w) => [w.id, w.text])]));
+  expect(createHash('sha256').update(print).digest('hex').slice(0, 16)).toBe('824bdd0c8293423e');
 });
 
 it('a sign has to hang high', () => {

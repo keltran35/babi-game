@@ -82,7 +82,8 @@
         "e-fruit": 1,
         "e-incense": 1,
         "e-chung": 1
-      }
+      },
+      "on": "e-altar"
     },
     {
       "id": "tiepkhach",
@@ -91,7 +92,8 @@
         "e-candy": 1,
         "e-lixi": 1,
         "n-kettle": 1
-      }
+      },
+      "on": "table"
     },
     {
       "id": "maidao",
