@@ -3,6 +3,18 @@ import { SurfaceMask, type Damage, type Rgb } from './surfaceMask';
 export type Vec3 = readonly [number, number, number];
 export type SurfaceKind = 'wall' | 'floor' | 'glass';
 
+/** A wish tied to certain things. Names are item ids or tags. */
+export interface SetWish {
+  id: string;
+  text: string;
+  /** All on the same piece of furniture, this many of each. */
+  together?: Record<string, number>;
+  /** `count` of `item` within `within` metres of one `center`. */
+  around?: { center: string; item: string; count: number; within: number };
+  /** Hung with its middle at least this high. */
+  high?: { item: string; y: number };
+}
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -22,6 +34,12 @@ export interface LevelDef {
   beams?: boolean;
   /** Open shutters beside every window. */
   shutters?: boolean;
+  /** Striped canvas over every window: its two colours. */
+  awning?: [string, string];
+  /** What this place in particular needs, ahead of the usual wishes. */
+  sets?: SetWish[];
+  /** Said when everything is done, instead of the usual line. */
+  done?: string;
   /** Walls that need repair before washing. */
   damage?: Partial<Record<string, Damage>>;
   windows: { wall: string; x: number; y: number; w: number; h: number; cols: number; rows: number }[];

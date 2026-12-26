@@ -156,7 +156,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     progress: (p) => hud.progress(p),
     surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
     step: (step) => {
-      hud.toast(STEP_TEXT[step]);
+      hud.toast((step === 'done' && level.done) || STEP_TEXT[step]);
       hud.setTool(STEP_TOOL[step]);
       game.setTool(STEP_TOOL[step]);
     },

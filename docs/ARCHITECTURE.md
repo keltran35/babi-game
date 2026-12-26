@@ -48,3 +48,6 @@ IndexedDB `babi`: `meta` (đồ đạc, bước) và `surfaces` (mỗi bề mặ
 ## Checklist review
 
 `core/` không phụ thuộc engine · không cấp phát lớn trong vòng lặp frame · tài nguyên GPU có dispose · đổi schema save có migration · asset có giấy phép · không vượt ngân sách.
+
+## Phòng và đơn cố định
+Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt. `STYLES`, `SHOPS`, `STYLE_NAMES`, `SHOP_NAMES` không được thêm, bớt hay đổi thứ tự; nhóm phòng mới thì lập danh sách và chuỗi đơn mới, như `quan-<n>`. Test "never change" trong `content.test.ts` canh việc này cho 10 phong cách và 60 đơn đầu.

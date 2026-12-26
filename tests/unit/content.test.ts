@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import catalog from '../../src/content/catalog.json';
-import { LEVELS, STYLE_NAMES, levelById, wishCount } from '../../src/content/levels';
+import { ALL_NAMES, LEVELS, STYLES, STYLE_NAMES, levelById, wishCount } from '../../src/content/levels';
+import { createHash } from 'node:crypto';
 import { orderId } from '../../src/content/levels/orders';
 import { makeWishes } from '../../src/core/wishes';
-import { RoomItems, type ItemDef, type Placed } from '../../src/core/items';
-import { buildSurfaces } from '../../src/core/room';
+import type { ItemDef } from '../../src/core/items';
+import { checkRooms } from './rooms';
 import { itemGeometry } from '../../src/render/models';
 
 const defs = catalog as ItemDef[];
@@ -21,48 +22,19 @@ describe.each(defs)('item $id', (def) => {
     }
     if (def.kind === 'wall') expect(b.min.z).toBeGreaterThan(-0.01);
     else expect(Math.abs(b.min.y)).toBeLessThan(0.012);
-    expect(STYLE_NAMES[def.style]).toBeTruthy();
+    expect(ALL_NAMES[def.style]).toBeTruthy();
   });
 });
 
-const orders = Array.from({ length: 40 }, (_, i) => levelById(orderId(i + 1))!);
 
-describe.each([...LEVELS, ...orders])('room $id $name', (level) => {
-  it('can be finished: every item has somewhere to go, in unpacking order', () => {
-    const surfaces = buildSurfaces(level);
-    const items = new RoomItems(level, surfaces, defs);
-    items.delivered = true;
-    expect(items.trash).toHaveLength(level.trash);
-    const { width: W, depth: D } = level.room;
-    const place = (uid: string, item: string): boolean => {
-      const def = defs.find((d) => d.id === item)!;
-      const base = { uid, item, level: 0 };
-      const tries: Placed[] = [];
-      if (def.kind === 'wall') for (const s of surfaces.filter((q) => q.kind === 'wall')) for (let x = 0; x <= s.width; x += 0.1) tries.push({ ...base, on: s.id, x, y: 1.6, rot: 0 });
-      else {
-        if (def.kind === 'small')
-          for (const q of items.placed) for (let l = 0; l < (items.def(q).tops?.length ?? 0); l++) tries.push({ ...base, on: q.uid, x: 0, y: 0, rot: 0, level: l });
-        for (const rot of [0, Math.PI / 2]) for (let y = D; y >= 0; y -= 0.1) for (let x = 0; x <= W; x += 0.1) tries.push({ ...base, on: 'floor', x, y, rot });
-      }
-      for (const t of tries) {
-        const s = items.settle(t);
-        if (!items.fits(s)) continue;
-        items.put(s);
-        return true;
-      }
-      return false;
-    };
-    for (const b of level.boxes) for (const c of items.packed(b.id)) expect(place(c.uid, c.item), c.item).toBe(true);
-    expect(items.unpacked).toBe(items.total);
-    expect(items.total).toBeGreaterThanOrEqual(LEVELS.includes(level) ? 30 : 22);
-    // Books and decor belong on furniture, not on the floor.
-    const small = items.placed.filter((p) => items.def(p).kind === 'small');
-    expect(small.filter((p) => p.on === 'floor').map((p) => p.item)).toEqual([]);
-  });
-
-  it('has a full, varied list of wishes', () => {
-    const wishes = makeWishes(level, defs, wishCount(level), STYLE_NAMES);
-    expect(wishes).toHaveLength(wishCount(level));
-    expect(new Set(wishes.map((w) => w.text)).size).toBe(wishes.length);
-  });
+it('rooms and orders that players may have started never change', () => {
+  const all = [...STYLES, ...Array.from({ length: 60 }, (_, i) => levelById(orderId(i + 1))!)];
+  const print = JSON.stringify(all.map((l) => [l, makeWishes(l, defs, wishCount(l), STYLE_NAMES).map((w) => [w.id, w.text])]));
+  expect(createHash('sha256').update(print).digest('hex').slice(0, 16)).toBe('e3c02a39e0060569');
 });
+
+it('has no two items with the same id', () => {
+  expect(new Set(defs.map((d) => d.id)).size).toBe(defs.length);
+});
+
+checkRooms(LEVELS);

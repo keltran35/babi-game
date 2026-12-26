@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { BOX_SIZE } from '../core/items';
 import { Kit, legs } from './kit';
 import { MORE_MODELS } from './modelsMore';
+import { VIET_MODELS } from './modelsViet';
 
 const WOOD = '#a8693f';
 const DARK = '#7a4730';
@@ -24,6 +25,7 @@ const OAK_DARK = '#b8956a';
 
 const MODELS: Record<string, () => Kit> = {
   ...MORE_MODELS,
+  ...VIET_MODELS,
   rug: () => {
     const k = new Kit().box(1.8, 0.016, 1.2, 0, 0.008, 0, '#e8cf94');
     for (const z of [-0.5, 0.5]) k.box(1.7, 0.006, 0.07, 0, 0.018, z, RED);

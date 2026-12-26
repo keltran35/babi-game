@@ -1,5 +1,5 @@
 import type { ItemDef } from '../core/items';
-import { STYLE_NAMES } from '../content/levels';
+import { ALL_NAMES } from '../content/levels';
 import { renderThumbs } from '../render/thumbs';
 import { el } from './dom';
 
@@ -13,7 +13,7 @@ export class Depot {
   constructor(private readonly defs: readonly ItemDef[], private style: string, private readonly take: (id: string) => void, private readonly hearts: () => number) {
     this.root.hidden = true;
     const tabs = el('div', 'depot-tabs', '', this.root);
-    for (const [id, name] of Object.entries(STYLE_NAMES)) {
+    for (const [id, name] of Object.entries(ALL_NAMES)) {
       const b = el('button', 'chip', name, tabs);
       b.onclick = () => this.show(id);
       this.tabs.set(id, b);

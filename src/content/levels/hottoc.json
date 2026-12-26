@@ -1,0 +1,193 @@
+{
+  "id": "hottoc",
+  "name": "Hớt tóc bác Bảy",
+  "style": "hottoc",
+  "blurb": "Ghế da, quạt máy và chuyện trên trời dưới đất",
+  "seed": 1982,
+  "room": {
+    "width": 5.8,
+    "depth": 4.4,
+    "height": 2.9
+  },
+  "wallColor": "#b9d3cc",
+  "wall": "plaster",
+  "skirting": "#6a9c94",
+  "frame": "#f0ece0",
+  "slab": "#5f6f6c",
+  "awning": [
+    "#2f6fb2",
+    "#f6f2e8"
+  ],
+  "damage": {
+    "west": "paper",
+    "north": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 3.6,
+      "y": 0.95,
+      "w": 1.5,
+      "h": 1.15,
+      "cols": 3,
+      "rows": 2
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    2,
+    18,
+    6,
+    0
+  ],
+  "papers": [
+    12,
+    2,
+    14,
+    8
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#8fc7c0",
+    "#f3efe0",
+    "#d9664f",
+    "#f0cf7a",
+    "#6f9fc4",
+    "#b9d8c2"
+  ],
+  "look": {
+    "background": "#dfe9e6",
+    "sun": "#fff3dc",
+    "sunPower": 2.7,
+    "ground": "#b5c0b8"
+  },
+  "trash": 22,
+  "bag": {
+    "x": 0.5,
+    "y": 0.55
+  },
+  "sets": [
+    {
+      "id": "donghe",
+      "text": "Bày kéo, tông đơ và bình xịt trên cùng một tủ",
+      "together": {
+        "h-tools": 1,
+        "h-clipper": 1,
+        "h-spray": 1
+      }
+    },
+    {
+      "id": "guong",
+      "text": "Đặt ghế hớt tóc ngay trước gương",
+      "around": {
+        "center": "h-mirror",
+        "item": "h-chair",
+        "count": 1,
+        "within": 1.3
+      }
+    },
+    {
+      "id": "cho",
+      "text": "Chỗ chờ có quạt mát: quạt đứng cạnh băng ghế",
+      "around": {
+        "center": "h-bench",
+        "item": "h-fan",
+        "count": 1,
+        "within": 1.4
+      }
+    },
+    {
+      "id": "bien",
+      "text": "Treo biển HỚT TÓC thật cao",
+      "high": {
+        "item": "h-sign",
+        "y": 2
+      }
+    }
+  ],
+  "done": "Mời khách ngồi, hôm nay cắt kiểu gì? Mở Kho đồ để trang trí thêm",
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Ghế",
+      "x": 1.25,
+      "y": 0.6,
+      "items": [
+        "h-chair",
+        "h-chair",
+        "h-bench"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Tủ và chậu",
+      "x": 2.45,
+      "y": 0.6,
+      "items": [
+        "h-cabinet",
+        "h-cabinet",
+        "h-basin",
+        "h-fan"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Đồ nghề",
+      "x": 3.65,
+      "y": 0.6,
+      "items": [
+        "h-tools",
+        "h-tools",
+        "h-clipper",
+        "h-clipper",
+        "h-spray",
+        "h-spray",
+        "h-talc",
+        "h-talc"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Treo tường",
+      "x": 4.85,
+      "y": 0.6,
+      "items": [
+        "h-mirror",
+        "h-mirror",
+        "h-sign",
+        "h-pole",
+        "h-poster",
+        "h-towels"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Phòng chờ",
+      "x": 5.25,
+      "y": 1.8,
+      "items": [
+        "p-table",
+        "magazines",
+        "magazines",
+        "c-radio",
+        "c-tea",
+        "c-chess",
+        "plant"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Lặt vặt",
+      "x": 5.25,
+      "y": 2.9,
+      "items": [
+        "c-stool",
+        "c-stool",
+        "succulent",
+        "book1",
+        "book4",
+        "e-lixi"
+      ]
+    }
+  ]
+}

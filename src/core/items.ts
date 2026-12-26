@@ -68,6 +68,7 @@ const EXTRA = /^x:(\d+)$/;
 const BOARD = 0.03; // thickness of a shelf board
 const FRAME = 0.1; // window frame around the glass
 export const SHUTTER = 0.3; // width of an open shutter
+export const AWNING = 0.34; // how far an awning reaches above the window
 const HEX = /^#[0-9a-f]{6}$/;
 
 interface Rect {
@@ -370,9 +371,11 @@ export class RoomItems {
         if (overlap(me, { x: b.x, y: b.y, w: BOX_SIZE, h: BOX_SIZE, rot: 0 })) return false;
       }
     if (def.kind === 'wall')
-      for (const w of this.level.windows)
-        if (w.wall === p.on && overlap(me, { x: w.x + w.w / 2, y: w.y + w.h / 2, w: w.w + (this.level.shutters ? SHUTTER + FRAME : FRAME) * 2, h: w.h + FRAME * 2, rot: 0 }))
+      for (const w of this.level.windows) {
+        const up = this.level.awning ? AWNING : 0;
+        if (w.wall === p.on && overlap(me, { x: w.x + w.w / 2, y: w.y + (w.h + up) / 2, w: w.w + (this.level.shutters ? SHUTTER + FRAME : FRAME) * 2, h: w.h + up + FRAME * 2, rot: 0 }))
           return false;
+      }
     return true;
   }
 

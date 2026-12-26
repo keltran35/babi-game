@@ -1,0 +1,188 @@
+{
+  "id": "cafecoc",
+  "name": "Cà phê cóc hẻm nhỏ",
+  "style": "cafecoc",
+  "blurb": "Ghế nhựa thấp, phin nhỏ giọt, chim hót",
+  "seed": 1975,
+  "room": {
+    "width": 6.2,
+    "depth": 4.8,
+    "height": 3
+  },
+  "wallColor": "#c9b98a",
+  "wall": "brick",
+  "skirting": "#8a7a68",
+  "frame": "#4f7a5c",
+  "slab": "#8a8378",
+  "shutters": true,
+  "damage": {
+    "north": "cracks",
+    "west": "cracks"
+  },
+  "windows": [
+    {
+      "wall": "north",
+      "x": 2.4,
+      "y": 0.9,
+      "w": 1.2,
+      "h": 1.3,
+      "cols": 2,
+      "rows": 3
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    16,
+    17,
+    5,
+    18
+  ],
+  "papers": [
+    12,
+    2,
+    1,
+    7
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#e8c55f",
+    "#7fae8c",
+    "#f1e6c8",
+    "#c9693f",
+    "#6fa3b0",
+    "#a98a5c"
+  ],
+  "look": {
+    "background": "#e4e6cf",
+    "sun": "#fff0c2",
+    "sunPower": 3.1,
+    "ground": "#b9b592"
+  },
+  "trash": 26,
+  "bag": {
+    "x": 0.5,
+    "y": 0.55
+  },
+  "sets": [
+    {
+      "id": "bancoc",
+      "text": "Kê 4 ghế nhựa quanh một bàn cóc",
+      "around": {
+        "center": "c-table",
+        "item": "stool",
+        "count": 4,
+        "within": 0.85
+      }
+    },
+    {
+      "id": "sang",
+      "text": "Cà phê sáng: 2 phin và bình trà đá trên cùng một bàn",
+      "together": {
+        "c-phin": 2,
+        "c-tea": 1
+      }
+    },
+    {
+      "id": "co",
+      "text": "Bày bàn cờ tướng, có 2 ghế ngồi sát bên",
+      "around": {
+        "center": "c-chess",
+        "item": "stool",
+        "count": 2,
+        "within": 0.8
+      }
+    },
+    {
+      "id": "chim",
+      "text": "Treo lồng chim cao ngang tầm nắng",
+      "high": {
+        "item": "c-cage",
+        "y": 1.9
+      }
+    }
+  ],
+  "done": "Quán cóc dọn xong, làm ly sữa đá thôi! Mở Kho đồ để bày thêm",
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Xe và quầy",
+      "x": 1.25,
+      "y": 0.6,
+      "items": [
+        "c-cart",
+        "c-cub",
+        "c-tree"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.45,
+      "y": 0.6,
+      "items": [
+        "c-table",
+        "c-table",
+        "c-stool",
+        "c-stool",
+        "c-stool",
+        "c-stool",
+        "c-stoolb"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Ghế nữa",
+      "x": 3.65,
+      "y": 0.6,
+      "items": [
+        "c-stoolb",
+        "c-stoolb",
+        "c-stoolb",
+        "c-deck",
+        "c-table"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Đồ uống",
+      "x": 4.85,
+      "y": 0.6,
+      "items": [
+        "c-phin",
+        "c-phin",
+        "c-phin",
+        "c-iced",
+        "c-iced",
+        "c-iced",
+        "c-tea",
+        "c-tea"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Tiêu khiển",
+      "x": 5.65,
+      "y": 1.8,
+      "items": [
+        "c-chess",
+        "c-radio",
+        "magazines",
+        "succulent",
+        "t-jar"
+      ]
+    },
+    {
+      "id": "f",
+      "label": "Treo tường",
+      "x": 5.65,
+      "y": 2.9,
+      "items": [
+        "c-sign",
+        "c-cage",
+        "c-cage",
+        "c-bulbs",
+        "c-bulbs"
+      ]
+    }
+  ]
+}

@@ -1,11 +1,15 @@
 import type { LevelDef } from '../core/room';
-import { LEVELS, STYLE_NAMES, levelById } from '../content/levels';
-import { isOrder, orderId, orderNumber } from '../content/levels/orders';
+import { ALL_NAMES, SHOPS, STYLES, levelById } from '../content/levels';
+import { isOrder, isShopOrder, orderId, orderNumber, shopOrderId } from '../content/levels/orders';
 import type { RoomSummary } from '../save/saveSlot';
 import type { Hearts } from '../save/hearts';
 import { el } from './dom';
 
-const NEW_ORDERS = 3;
+/** New orders on offer at any time, of each kind. */
+const KINDS = [
+  { make: orderId, fresh: 2, test: (id: string) => isOrder(id) && !isShopOrder(id) },
+  { make: shopOrderId, fresh: 2, test: isShopOrder },
+];
 
 /** Room menu: hand-made rooms by style, and an endless supply of orders. */
 export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): void {
@@ -13,16 +17,24 @@ export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSumma
   el('h1', '', 'Hôm nay sửa phòng nào?', page);
   el('p', 'home-hearts', `❤️ ${hearts.total} · Làm vui lòng chủ nhà để mở đồ hiếm trong Kho đồ`, page);
 
-  const started = [...saves.keys()].filter(isOrder).map(orderNumber).sort((a, b) => b - a);
-  const taken = new Set(started);
-  const fresh: number[] = [];
-  for (let n = 1; fresh.length < NEW_ORDERS; n++) if (!taken.has(n)) fresh.push(n);
-  const working = started.filter((n) => saves.get(orderId(n))!.progress < 1);
-  const finished = started.filter((n) => saves.get(orderId(n))!.progress >= 1);
-  const orders = [...working, ...fresh].map((n) => levelById(orderId(n))!);
-  section(page, 'Đơn đặt hàng', 'Làm xong một đơn là có đơn khác', orders, saves, hearts, open);
-  section(page, 'Mười phong cách', 'Phòng lớn, nhiều nguyện vọng nhất', LEVELS, saves, hearts, open);
-  if (finished.length) section(page, 'Đơn đã giao', '', finished.map((n) => levelById(orderId(n))!), saves, hearts, open);
+  const working: string[] = [];
+  const fresh: string[] = [];
+  const finished: string[] = [];
+  for (const kind of KINDS) {
+    const started = [...saves.keys()].filter(kind.test).sort((a, b) => orderNumber(b) - orderNumber(a));
+    working.push(...started.filter((id) => saves.get(id)!.progress < 1));
+    finished.push(...started.filter((id) => saves.get(id)!.progress >= 1));
+    for (let n = 1, left = kind.fresh; left > 0; n++) {
+      if (saves.has(kind.make(n))) continue;
+      fresh.push(kind.make(n));
+      left--;
+    }
+  }
+  const rooms = (ids: string[]) => ids.map((id) => levelById(id)!);
+  section(page, 'Đơn đặt hàng', 'Làm xong một đơn là có đơn khác', rooms([...working, ...fresh]), saves, hearts, open);
+  section(page, 'Quán xá Việt Nam', 'Mở lại hàng quán đầu ngõ, và sửa nhà đón Tết', SHOPS, saves, hearts, open);
+  section(page, 'Mười phong cách', 'Phòng lớn, nhiều nguyện vọng nhất', STYLES, saves, hearts, open);
+  if (finished.length) section(page, 'Đơn đã giao', '', rooms(finished), saves, hearts, open);
 }
 
 function section(page: HTMLElement, title: string, note: string, levels: readonly LevelDef[], saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): void {
@@ -40,7 +52,7 @@ function section(page: HTMLElement, title: string, note: string, levels: readonl
       img.loading = 'lazy';
       img.src = save.thumb;
     } else art.append(sketch(level));
-    el('span', 'room-style', STYLE_NAMES[level.style], card);
+    el('span', 'room-style', ALL_NAMES[level.style], card);
     el('strong', '', level.name, card);
     el('span', 'room-blurb', level.blurb, card);
     const pct = save ? Math.floor(save.progress * 100 + 1e-6) : 0;
@@ -56,6 +68,6 @@ function sketch(level: LevelDef): SVGElement {
   box.innerHTML = `<svg viewBox="0 0 360 240" aria-hidden="true">
     <path d="M180 30 60 84v84l120-50z" fill="${a}"/><path d="M180 30l120 54v84l-120-50z" fill="${b}"/>
     <path d="M180 118 60 168l120 52 120-52z" fill="${c}"/><path d="M60 168v10l120 52 120-52v-10l-120 52z" fill="${level.slab}"/>
-    <path d="M212 70l56 25v38l-56-24z" fill="#cfe6ee" stroke="${level.frame}" stroke-width="5"/></svg>`;
+    <path d="M212 70l56 25v38l-56-24z" fill="#cfe6ee" stroke="${level.frame}" stroke-width="5"/>${level.awning ? `<path d="M204 58l72 32-14 22-72-32z" fill="${level.awning[0]}"/><path d="M222 66l18 8-14 22-18-8zM258 82l18 8-14 22-18-8z" fill="${level.awning[1]}"/>` : ''}</svg>`;
   return box.firstElementChild as SVGElement;
 }

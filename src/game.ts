@@ -2,7 +2,7 @@ import { Channel } from './core/surfaceMask';
 import { buildSurfaces, type LevelDef, type Surface } from './core/room';
 import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
 import { makeWishes, type Wish } from './core/wishes';
-import { STYLE_NAMES, wishCount } from './content/levels';
+import { lenders, wishCount } from './content/levels';
 import { History } from './core/history';
 import { SCHEMA_VERSION, captureSurface, restoreSurface, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
 import { PointerRouter } from './input/router';
@@ -91,7 +91,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, catalog: readonly ItemDef[], saved: SaveData | null, earned: ReadonlySet<string>, private readonly on: GameEvents) {
     this.surfaces = buildSurfaces(level);
     this.items = new RoomItems(level, this.surfaces, catalog);
-    this.wishes = makeWishes(level, catalog, wishCount(level), STYLE_NAMES);
+    this.wishes = makeWishes(level, catalog, wishCount(level), lenders(level));
     for (const w of this.wishes) if (earned.has(w.id)) this.granted.add(w.id);
     if (saved) this.load(saved);
     this.step = this.currentStep();

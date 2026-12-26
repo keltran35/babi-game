@@ -29,3 +29,11 @@
 Lực nhấn tăng độ rộng và độ mạnh. Nghiêng bút làm cọ rộng hơn và xoay cọ theo hướng bút.
 
 **Ranh giới:** chỉ học thể loại từ Hozy. Không dùng tên, asset, cốt truyện, bố cục màn hay UI của game đó.
+
+## Quán xá Việt Nam
+Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt tóc, nhà ngày Tết. Mỗi quán có bộ đồ riêng và 4 nguyện vọng gắn với nghề, luôn được chọn trước nguyện vọng chung:
+- **Bày cùng chỗ**: "2 tô phở và đĩa quẩy trên cùng một bàn"
+- **Kê quanh**: "4 ghế nhựa quanh một bàn cóc"
+- **Treo cao**: biển hiệu, lồng chim
+
+Đơn mở quán (`quan-<n>`) là chi nhánh nhỏ hơn của một trong sáu quán, vô tận như đơn sửa nhà. Biển hiệu, đồ đạc đều chung chung, không dùng nhãn hàng thật.

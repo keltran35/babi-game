@@ -9,7 +9,7 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
-for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nhat', 'bacau', 'retro', 'diatrunghai', 'artdeco', 'don-1', 'don-2'])
+for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nhat', 'bacau', 'retro', 'diatrunghai', 'artdeco', 'taphoa', 'pho', 'cafecoc', 'banhmi', 'hottoc', 'tet', 'don-1', 'don-2', 'quan-1'])
   test(`${id}: from bare floor to finished, inside the frame budget`, async ({ page }, info) => {
     await page.goto(`/?room=${id}&debug`);
     await ready(page);
@@ -32,7 +32,7 @@ for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nha
     await still(page);
     const last = await page.evaluate(() => (window as unknown as W).__game.items.openBoxes()[0]!.id);
     await drag(page, [await box(page, last), [2.6, 1.2, 0]]);
-    await expect(page.getByRole('status')).toContainText('đã xong');
+    await expect(page.getByRole('status')).toContainText(await page.evaluate(() => (window as unknown as W).__game.level.done ?? 'đã xong'));
     await expect(page.getByRole('button', { name: 'Kho đồ' })).toBeVisible();
     await still(page);
     await page.addStyleTag({ content: '.toast { display: none }' });
@@ -52,7 +52,7 @@ for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nha
 
 test('the menu offers every style and remembers progress', async ({ page }, info) => {
   await page.goto('/?debug');
-  await expect(page.locator('.room')).toHaveCount(13); // ten styles, three open orders
+  await expect(page.locator('.room')).toHaveCount(20); // ten styles, six shops, two orders of each kind
   await page.screenshot({ path: info.outputPath('menu.png') });
   await page.locator('.room', { hasText: 'Xưởng Bauhaus' }).click();
   await ready(page);
@@ -163,7 +163,7 @@ test('going home asks first when the room could not be saved', async ({ page }) 
   await expect(page.getByText('Chưa lưu được. Về bây giờ')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('room')).toBe('attic');
   await page.getByRole('button', { name: 'Vẫn về' }).click();
-  await expect(page.locator('.room')).toHaveCount(13);
+  await expect(page.locator('.room')).toHaveCount(20);
 });
 
 test('dragging in the mixer taps once, and skipped squares are laid at the end', async ({ page }) => {
@@ -256,7 +256,7 @@ test('wallpaper, a new colour for furniture, and wishes that come true', async (
   expect(granted).toBeGreaterThanOrEqual(before);
   await page.getByRole('button', { name: 'Phòng', exact: true }).click();
   await expect(page.locator('.home-hearts')).toContainText(`❤️ ${granted}`);
-  await expect(page.locator('.room')).toHaveCount(14); // the started order stays, a new one takes its place
+  await expect(page.locator('.room')).toHaveCount(21); // the started order stays, a new one takes its place
 
   // Starting the room over keeps them too.
   await page.goto('/?room=don-3&debug');

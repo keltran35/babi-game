@@ -211,6 +211,58 @@ export const FLOORS: readonly Pattern[] = [
     },
   },
   { name: 'Gỗ sơn trắng', size: 1.2, draw: (g) => planks(g, 17, ['#ece7dc', '#e4ddd0', '#f1ede4', '#e8e1d5'], '#bdb3a2') },
+  {
+    name: 'Gạch vỉa hè', size: 0.6,
+    draw(g) {
+      fill(g, '#8d8578');
+      for (let r = 0; r < 2; r++)
+        for (let c = 0; c < 2; c++) {
+          const [x, y] = [c * (S / 2), r * (S / 2)];
+          g.fillStyle = (r + c) % 2 ? '#b98a76' : '#c3baa8';
+          g.fillRect(x + 2, y + 2, S / 2 - 4, S / 2 - 4);
+          for (let i = 0; i < 9; i++) disc(g, x + 24 + (i % 3) * 40, y + 24 + Math.floor(i / 3) * 40, 14, (r + c) % 2 ? '#a87866' : '#b0a694');
+        }
+      clouds(g, 31, 16, ['60,55,48', '240,232,215'], 0.12, 24, 60);
+    },
+  },
+  {
+    name: 'Gạch tàu đỏ', size: 0.6,
+    draw(g) {
+      fill(g, '#8a6a58');
+      const tones = ['#b9603f', '#ad5638', '#c36b48', '#b45b3c'];
+      for (let r = 0; r < 2; r++)
+        for (let c = 0; c < 2; c++) {
+          g.fillStyle = tones[r * 2 + c]!;
+          g.fillRect(c * (S / 2) + 3, r * (S / 2) + 3, S / 2 - 6, S / 2 - 6);
+        }
+      clouds(g, 33, 18, ['90,40,25', '235,170,130'], 0.14, 20, 60);
+    },
+  },
+  {
+    name: 'Gạch bông lá', size: 0.4,
+    draw(g) {
+      fill(g, '#ece6d2');
+      for (const [x, y] of corners) {
+        disc(g, x, y, 60, '#3f7a5c');
+        disc(g, x, y, 44, '#ece6d2');
+        disc(g, x, y, 24, '#d9a441');
+      }
+      g.save();
+      g.translate(S / 2, S / 2);
+      for (let i = 0; i < 8; i++) {
+        g.rotate(Math.PI / 4);
+        g.fillStyle = i % 2 ? '#3f7a5c' : '#7fa56a';
+        g.beginPath();
+        g.moveTo(0, -12);
+        g.quadraticCurveTo(26, -52, 0, i % 2 ? -108 : -84);
+        g.quadraticCurveTo(-26, -52, 0, -12);
+        g.fill();
+      }
+      g.restore();
+      disc(g, S / 2, S / 2, 14, '#b8503a');
+      grout(g, 'rgba(80,90,70,.5)');
+    },
+  },
 ];
 
 export const floorCanvas = (index: number) => patternCanvas(FLOORS[index]!);

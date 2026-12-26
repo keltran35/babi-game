@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SHUTTER } from '../core/items';
+import { AWNING, SHUTTER } from '../core/items';
 import type { LevelDef, Surface } from '../core/room';
 import { SurfaceView } from './surfaceView';
 import { makeGrain } from './textures';
@@ -61,6 +61,7 @@ export class RoomView {
       if (s.kind === 'glass') {
         const w = level.windows[Number(s.id.slice('glass'.length))]!;
         g.add(this.windowFrame(s, view.mesh, wood, sky, w.cols, w.rows, level.style === 'hanoi' ? 0.07 : 0.045));
+        if (level.awning) g.add(...this.awning(surfaces.find((q) => q.id === s.parent)!, w, level.awning));
         if (level.shutters) g.add(this.shutters(surfaces.find((q) => q.id === s.parent)!, w, skirting));
       }
     }
@@ -84,6 +85,26 @@ export class RoomView {
       for (let i = 0; i < slats; i++) list.push([wide - 0.06, 0.06, i === 0 || i === slats - 1 ? 0.035 : 0.022, x, w.y + ((i + 0.5) * w.h) / slats]);
     }
     return this.boxes(s, material, list);
+  }
+
+  /** Sloping canvas in two colours with a hanging edge. */
+  private awning(s: Surface, w: LevelDef['windows'][number], colors: readonly [string, string]): THREE.Mesh[] {
+    const wide = w.w + 0.16;
+    const n = Math.max(4, Math.round(wide / 0.16));
+    const out = 0.36;
+    return colors.map((color, c) => {
+      const parts: THREE.BufferGeometry[] = [];
+      for (let i = c; i < n; i += 2) {
+        const x = w.x + w.w / 2 - wide / 2 + ((i + 0.5) * wide) / n - s.width / 2;
+        const top = w.y + w.h + AWNING;
+        parts.push(new THREE.BoxGeometry(wide / n, Math.hypot(out, 0.22), 0.012).rotateX(-Math.atan2(out, 0.22)).translate(x, top - 0.11, out / 2));
+        parts.push(new THREE.BoxGeometry(wide / n, 0.09, 0.012).translate(x, top - 0.26, out));
+      }
+      const mesh = new THREE.Mesh(this.own(mergeGeometries(parts)), this.own(new THREE.MeshStandardMaterial({ color, roughness: 0.9 })));
+      parts.forEach((p) => p.dispose());
+      mesh.castShadow = mesh.receiveShadow = true;
+      return this.onWall(s, mesh, 0, 0);
+    });
   }
 
   private onWall(s: Surface, mesh: THREE.Mesh, y: number, out: number): THREE.Mesh {

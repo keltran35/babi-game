@@ -160,6 +160,47 @@ export const PAPERS: readonly Pattern[] = [
       for (let i = 0; i < 8; i++) leaf(g, s / 2, s / 2, (i * Math.PI) / 4, 76, 22, i % 2 ? '#e2b13c' : '#3a7ab5');
     },
   },
+  {
+    name: 'Báo cũ', size: 0.8,
+    draw(g, s) {
+      fill(g, '#d9cca8');
+      const rnd = mulberry32(75);
+      for (let r = 0; r < 2; r++)
+        for (let c = 0; c < 2; c++) {
+          const [x, y] = [c * (s / 2), r * (s / 2)];
+          g.fillStyle = (r + c) % 2 ? '#e6dabb' : '#dfd2b0';
+          g.fillRect(x + 1, y + 1, s / 2 - 2, s / 2 - 2);
+          g.fillStyle = 'rgba(60,52,44,.75)';
+          g.fillRect(x + 8, y + 9, 70 + rnd() * 38, 9);
+          g.fillStyle = 'rgba(80,70,58,.45)';
+          for (let col = 0; col < 3; col++) for (let l = 0; l < 14; l++) if (col !== 1 || l > 6) g.fillRect(x + 8 + col * 39, y + 26 + l * 7, 24 + rnd() * 10, 2.5);
+          g.fillStyle = 'rgba(95,85,72,.6)';
+          g.fillRect(x + 47, y + 26, 34, 44);
+        }
+    },
+  },
+  {
+    name: 'Mai đào ngày Tết', size: 0.7,
+    draw(g, s) {
+      fill(g, '#f6e3cf');
+      const spots = [[40, 56, '#e2788c'], [168, 34, '#e9b93a'], [104, 132, '#e9b93a'], [222, 150, '#e2788c'], [38, 208, '#e2788c'], [160, 222, '#e9b93a']] as const;
+      for (const [x, y, c] of spots) tiled(s, x, y, (px, py) => {
+        leaf(g, px + 13, py + 13, 2.3, 30, 9, '#8aa56b');
+        flower(g, px, py, 15, c, '#c8452f');
+      });
+    },
+  },
+  {
+    name: 'Ca rô bếp', size: 0.3,
+    draw(g, s) {
+      fill(g, '#f7f4ea');
+      g.fillStyle = 'rgba(70,140,135,.45)';
+      for (let i = 0; i < 4; i += 2) {
+        g.fillRect((i * s) / 4, 0, s / 4, s);
+        g.fillRect(0, (i * s) / 4, s, s / 4);
+      }
+    },
+  },
 ];
 
 export const paperCanvas = (index: number) => patternCanvas(PAPERS[index]!);

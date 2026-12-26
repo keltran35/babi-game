@@ -1,6 +1,6 @@
 import { mulberry32 } from './random';
 import type { ItemDef, Placed, RoomItems } from './items';
-import type { LevelDef, Surface } from './room';
+import type { LevelDef, SetWish, Surface } from './room';
 
 export interface WishContext {
   items: RoomItems;
@@ -48,8 +48,15 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
   const pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)]!;
 
   const tagged = (c: WishContext, tag: string) => c.items.placed.filter((p) => c.items.has(p, tag));
+  const { width: W, depth: D } = level.room;
+  /** Floor point below a place `along` metres on a wall. */
+  const under = (wall: string, along: number) => {
+    const [x, y] = wall === 'north' ? [along, D] : wall === 'south' ? [W - along, 0] : wall === 'west' ? [0, along] : [W, D - along];
+    return { x, y };
+  };
+  const spot = (c: WishContext, p: Placed) => (c.items.def(p).kind === 'wall' ? under(p.on, p.x) : c.items.stand(p));
   const gap = (c: WishContext, a: Placed, b: Placed) => {
-    const [p, q] = [c.items.stand(a), c.items.stand(b)];
+    const [p, q] = [spot(c, a), spot(c, b)];
     return Math.hypot(p.x - q.x, p.y - q.y);
   };
   const near = (a: string, b: string, d: number) => (c: WishContext) =>
@@ -73,7 +80,6 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
   const dyeColour = pick(HUES);
   const dyes = 2 + Math.floor(rnd() * 3);
   const other = pick(Object.keys(styleNames).filter((s) => s !== level.style && s !== 'any' && s !== 'rare'));
-  const { width: W, depth: D } = level.room;
 
   const all: Candidate[] = [
     { id: 'books', when: books >= 3 && n('shelf') > 0, text: `Cất ${books} cuốn sách trên cùng một kệ`, met: (c) => grouped(c, (p) => c.items.has(p, 'book')).some((g) => g.length >= books) },
@@ -102,8 +108,7 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
       met: (c) => tagged(c, 'plant').some((p) => {
         const at = c.items.stand(p);
         return level.windows.some((w) => {
-          const m = w.x + w.w / 2;
-          const [x, y] = w.wall === 'north' ? [m, D] : w.wall === 'south' ? [W - m, 0] : w.wall === 'west' ? [0, m] : [W, D - m];
+          const { x, y } = under(w.wall, w.x + w.w / 2);
           return Math.hypot(at.x - x, at.y - y) <= 1.1;
         });
       }),
@@ -159,7 +164,7 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
     { id: 'floors', when: true, text: 'Lát sàn phối hai mẫu khác nhau', met: (c) => c.surfaces.find((s) => s.kind === 'floor')!.mask.floorPatterns(0.12) >= 2 },
     { id: 'dye', when: true, text: `Sơn lại ${dyes} món đồ`, met: (c) => c.items.placed.filter((p) => p.color).length >= dyes },
     { id: `dye-${dyeColour.id}`, when: true, text: `Có một món đồ được sơn màu ${dyeColour.name}`, met: (c) => c.items.placed.some((p) => p.color && hueOf(rgb(p.color)) === dyeColour.id) },
-    { id: `mix-${other}`, when: true, text: `Thêm 3 món phong cách ${styleNames[other]} từ Kho đồ`, met: (c) => c.items.placed.filter((p) => c.items.isExtra(p) && c.items.def(p).style === other).length >= 3 },
+    { id: `mix-${other}`, when: true, text: `Thêm 3 món ${level.sets ? 'của' : 'phong cách'} ${styleNames[other]} từ Kho đồ`, met: (c) => c.items.placed.filter((p) => c.items.isExtra(p) && c.items.def(p).style === other).length >= 3 },
     { id: 'green', when: true, text: 'Phòng có ít nhất 4 chậu cây', met: (c) => tagged(c, 'plant').length >= 4 },
   ];
   const usable = all.filter((w) => w.when);
@@ -167,8 +172,23 @@ export function makeWishes(level: LevelDef, catalog: readonly ItemDef[], count: 
     const j = Math.floor(rnd() * (i + 1));
     [usable[i], usable[j]] = [usable[j]!, usable[i]!];
   }
+  // What makes a shop a shop comes first.
+  const is = (d: ItemDef, name: string) => d.id === name || (d.tags?.includes(name) ?? false);
+  const own = (name: string) => mine.filter((d) => is(d, name)).length;
+  const possible = (s: SetWish) =>
+    Object.entries(s.together ?? {}).every(([name, k]) => own(name) >= k) && (!s.around || (own(s.around.center) > 0 && own(s.around.item) >= s.around.count)) && (!s.high || own(s.high.item) > 0);
+  const special = (level.sets ?? []).filter(possible).map((s): Candidate => ({
+    id: `set-${s.id}`, text: s.text, when: true,
+    met: (c) => {
+      const all = (name: string) => c.items.placed.filter((p) => is(c.items.def(p), name));
+      const { together, around, high } = s;
+      if (together && !grouped(c, () => true).some((g) => Object.entries(together).every(([name, k]) => g.filter((p) => is(c.items.def(p), name)).length >= k))) return false;
+      if (around && !all(around.center).some((p) => all(around.item).filter((q) => q !== p && gap(c, p, q) <= around.within).length >= around.count)) return false;
+      return !high || all(high.item).some((p) => p.y >= high.y);
+    },
+  }));
   // Two wishes about the same thing in one room feel like a repeat.
-  const picked: Candidate[] = [];
+  const picked: Candidate[] = special.slice(0, count);
   for (const w of usable) {
     const family = w.id.split('-')[0];
     if (picked.length < count && !picked.some((p) => p.id.split('-')[0] === family)) picked.push(w);
