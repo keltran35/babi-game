@@ -1,0 +1,23 @@
+# Thiết kế game
+
+**Ý tưởng:** về sửa lại căn gác tập thể của bà ở một thành phố Việt Nam. Không thua, không đếm giờ, không chấm điểm.
+
+**Vòng chơi:** dọn rác → lau → sơn, lát sàn → mở thùng, xếp đồ → ngắm và chụp ảnh.
+
+**Luật cảm giác chơi**
+- Nét cọ khóa vào bề mặt bắt đầu chạm, không lem sang chỗ khác.
+- Đạt 95% thì phần còn lại tự hoàn tất. Nút Gợi ý làm sáng chỗ còn thiếu.
+- Phải lau sạch tường trước khi sơn. Kính và sàn không sơn được.
+- Mỗi hành động có chuyển động, hình ảnh và âm thanh.
+
+**Điều khiển:** bút làm việc, tay di chuyển.
+
+| | Bút + tay | Chỉ tay | Chuột |
+|---|---|---|---|
+| Công cụ | Bút | 1 ngón | Trái |
+| Xoay | 1 ngón | 2 ngón | Phải |
+| Zoom | Chụm | Chụm | Con lăn |
+
+Lực nhấn tăng độ rộng và độ mạnh. Nghiêng bút làm cọ rộng hơn và xoay cọ theo hướng bút.
+
+**Ranh giới:** chỉ học thể loại từ Hozy. Không dùng tên, asset, cốt truyện, bố cục màn hay UI của game đó.
