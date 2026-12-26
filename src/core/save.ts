@@ -139,8 +139,9 @@ export function restoreSurface(s: Surface, from: SurfaceSave): void {
   s.paintDone = from.paintDone;
   s.mask.restore(from.mask, from.base);
   if (from.unmarked && s.kind === 'wall') {
+    if (s.paintDone) s.mask.settle(Channel.Paint, 255); // saved mid auto-finish, which used one colour
     s.mask.recognisePaint();
-    if (!s.paintDone && s.repairDone && s.cleanDone && s.mask.paintProgress() >= FINISH_AT) {
+    if (s.paint && !s.paintDone && s.repairDone && s.cleanDone && s.mask.paintProgress() >= FINISH_AT) {
       s.paintDone = true;
       s.mask.closeGaps();
     }
@@ -148,5 +149,4 @@ export function restoreSurface(s: Surface, from: SurfaceSave): void {
   // Captured mid auto-finish: complete it.
   if (s.repairDone) s.mask.settle(Channel.Damage, 255);
   if (s.cleanDone) s.mask.settle(Channel.Dirt, 255);
-  if (s.paintDone) s.mask.settle(Channel.Paint, 255);
 }

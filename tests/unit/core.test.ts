@@ -175,7 +175,7 @@ describe('walls', () => {
     expect(m.paperShare()).toBeLessThan(0.1);
     m.bakePaint([200, 0, 0]);
     expect(m.paintProgress()).toBeGreaterThan(0.9); // an earlier colour is still paint
-    m.hangRest(2, false);
+    m.hangRest(2);
     expect(m.paintProgress()).toBe(1);
     const again = new SurfaceMask(2, 2, [0, 0, 0]);
     const c = m.capture();
@@ -193,7 +193,7 @@ it('the last strip of paper leaves the painted part of the wall painted', () => 
   m.restore(c.mask, c.base); // counts again after the poking above
   m.hang(1.5, 0.5, 4);
   const before = m.paperShare();
-  m.hangRest(4, true);
+  m.hangRest(4);
   expect(m.paintProgress()).toBe(1);
   expect(m.paperShare()).toBeCloseTo(before, 1);
   for (const i of [60, 61]) expect(m.base[(100 * MASK_SIZE + i) * 4 + 3]).toBe(255);
@@ -226,7 +226,6 @@ describe('a wall in several colours', () => {
   it('is finished without the last colour creeping over the others', () => {
     const m = make();
     m.closeGaps();
-    m.settle(Channel.Paint, 255);
     expect(m.paintProgress()).toBe(1);
     expect(colourAt(m, (60.5 / 256) * 2, 1.004, BLUE)).toEqual(RED);
     expect(colourAt(m, (200.5 / 256) * 2, 1.004, BLUE)).toEqual(BLUE);
@@ -292,9 +291,66 @@ describe('a wall in several colours', () => {
     const m = make();
     m.base.set([100, 70, 70, 253], (128 * MASK_SIZE + 200) * 4);
     m.closeGaps();
-    m.settle(Channel.Paint, 255);
     expect(m.paintProgress()).toBe(1);
     expect(colourAt(m, (200.5 / 256) * 2, 1.004, BLUE)).toEqual(BLUE);
+  });
+
+  it('keeps light paint of the current colour when it finishes', () => {
+    const m = new SurfaceMask(2, 2, [150, 150, 140]);
+    m.stamp(Channel.Paint, stamp({ x: 1, y: 1, rx: 1.2, ry: 4 }));
+    m.bakePaint(RED);
+    for (let i = 100; i < 104; i++) {
+      m.base.set([150, 150, 140, 255], (128 * MASK_SIZE + i) * 4);
+      m.data[(128 * MASK_SIZE + i) * 4 + 1] = 150;
+    }
+    m.closeGaps();
+    for (let i = 100; i < 104; i++) expect(m.data[(128 * MASK_SIZE + i) * 4 + 1]).toBe(255);
+  });
+
+  it('hangs a strip that was left out in one piece, and no paper on a painted band', () => {
+    const m = new SurfaceMask(6.4, 3, [150, 150, 140]);
+    m.hang(0, 1, 1);
+    m.hang(1.5, 4.9, 2);
+    m.stamp(Channel.Paint, stamp({ x: 4, y: 0.5, rx: 1, ry: 0.3 }));
+    m.bakePaint(RED);
+    m.base.set([170, 70, 60, 253], (43 * MASK_SIZE + 160) * 4); // a soft edge beside fresh blue
+    m.data[(43 * MASK_SIZE + 161) * 4 + 1] = 255;
+    m.hangRest(3);
+    for (let i = 41; i < 59; i++) expect(at(m, i)[3]).toBe(3);
+    expect(at(m, 38)[3]).toBe(1);
+    expect(at(m, 62)[3]).toBe(2);
+    expect(m.base[(43 * MASK_SIZE + 160) * 4 + 3]).toBeGreaterThanOrEqual(253);
+    expect(m.paintProgress()).toBe(1);
+  });
+
+  it('leaves light strokes on a finished wall alone on undo and on a change of colour', () => {
+    const wall = buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    wall.repairDone = wall.cleanDone = wall.paintDone = true;
+    wall.mask.settle(Channel.Dirt, 255);
+    wall.mask.settle(Channel.Paint, 255);
+    wall.mask.bakePaint(RED);
+    wall.paint = BLUE;
+    wall.mask.data[(128 * MASK_SIZE + 60) * 4 + 1] = 140;
+    restoreSurface(wall, captureSurface(wall));
+    expect(wall.mask.data[(128 * MASK_SIZE + 60) * 4 + 1]).toBe(140);
+  });
+
+  it('older saves: faint paint is still to be painted, and a wall caught finishing ends in its one colour', () => {
+    const m = rimmed();
+    for (let i = 3; i < m.base.length; i += 4) m.base[i] = 255;
+    m.recognisePaint();
+    expect(at(m, 59)[3]).toBe(255); // under half covered
+    expect(at(m, 58)[3]).toBe(253);
+    const wall = () => buildSurfaces(LEVELS[0]!).find((s) => s.id === 'south')!;
+    const a = wall();
+    a.repairDone = a.cleanDone = a.paintDone = true;
+    a.paint = BLUE;
+    a.mask.settle(Channel.Paint, 255);
+    a.mask.base.set(RED, (128 * MASK_SIZE + 60) * 4);
+    a.mask.data[(128 * MASK_SIZE + 60) * 4 + 1] = 20;
+    const b = wall();
+    restoreSurface(b, { ...captureSurface(a), unmarked: true });
+    expect(b.mask.data[(128 * MASK_SIZE + 60) * 4 + 1]).toBe(255);
   });
 
   it('is never finished by undo', () => {

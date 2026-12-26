@@ -96,4 +96,7 @@
 | Chỗ vá bị nhạt vì lấy màu ở mép nét sơn, kể cả với save cũ | Sửa: mép lem được đánh dấu riêng, không dùng để vá; có unit test |
 | Đổi màu làm nét sơn mờ biến mất | Sửa, có unit test |
 | Hoàn tác hoặc mở lại có thể tự hoàn tất tường | Sửa: chỉ làm một lần khi nâng cấp save cũ, có unit test |
+| Tự hoàn tất chạy dần làm đổi nét sơn mới, nét nhạt khi hoàn tác hoặc đổi màu | Sửa: vá xong trong một bước, không đụng nét sau đó; có unit test |
+| Dải giấy còn thiếu cạnh cửa sổ bị chia đôi hai mẫu; giấy lốm đốm trên phần sơn | Sửa, có unit test |
+| Save cũ: sơn rất nhạt bị tính là xong, tường đang tự hoàn tất bị loang | Sửa, có unit test |
 | Bản cũ hiểu nhầm tường nhiều màu là giấy dán | Sửa: save lên phiên bản 5, bản cũ báo save mới hơn |

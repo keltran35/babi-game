@@ -26,6 +26,8 @@ export type Channel = (typeof Channel)[keyof typeof Channel];
 const DAMAGE_DONE = 56;
 const DIRT_DONE = 56; // dirt at or below this reads as clean
 const PAINT_DONE = 170; // paint at or above this reads as covered
+const PAINT_SHOWS = 122; // from here on more paint than wall shows
+const MISSED_STRIP = 0.25; // metres; anything narrower is a slip of the brush
 
 export interface Stamp {
   /** Metres from the surface's lower-left corner. */
@@ -211,31 +213,31 @@ export class SurfaceMask {
   }
 
   /**
-   * Fills what the brush missed with whatever colour or paper is nearest, so that finishing a wall
-   * never puts the last colour into the middle of another. Soft edges firm up the same way.
-   * Gaps in the fresh paint are left to settle().
+   * Finishes the wall in one go: what the brush missed takes the nearest colour or paper, so the last
+   * colour never lands in the middle of another. Soft edges firm up the same way.
    */
   closeGaps(): void {
     const from = new Int32Array(N).fill(-1);
     const queue = new Int32Array(N);
     let end = 0;
-    for (let k = 0; k < N; k++) if (!this.excluded[k] && this.solid(k)) from[(queue[end++] = k)] = k;
-    if (!end) return;
+    for (let k = 0; k < N; k++) {
+      if (this.excluded[k]) continue;
+      const fresh = this.data[k * 4 + 1]! >= PAINT_SHOWS;
+      if (fresh) this.data[k * 4 + 1] = 255;
+      if (fresh || this.base[k * 4 + 3]! < TINTED || this.base[k * 4 + 3] === PAINTED) from[(queue[end++] = k)] = k;
+    }
     for (let q = 0; q < end; q++) {
       const k = queue[q]!;
       const i = k % MASK_SIZE;
+      const source = from[k]!;
       for (const n of [i > 0 ? k - 1 : -1, i < MASK_SIZE - 1 ? k + 1 : -1, k - MASK_SIZE, k + MASK_SIZE < N ? k + MASK_SIZE : -1]) {
         if (n < 0 || from[n] !== -1) continue;
-        const source = from[k]!;
         from[n] = source;
         queue[end++] = n;
         if (this.excluded[n]) continue;
-        if (this.data[source * 4 + 1]! >= PAINT_DONE) {
-          this.base[n * 4 + 3] = NO_PAPER; // settle() passes over anything painted
-          continue;
-        }
-        this.base.copyWithin(n * 4, source * 4, source * 4 + 4);
-        this.data[n * 4 + 1] = 0;
+        const fresh = this.data[source * 4 + 1] === 255;
+        if (!fresh) this.base.copyWithin(n * 4, source * 4, source * 4 + 4);
+        this.data[n * 4 + 1] = fresh ? 255 : 0;
         this.data[n * 4 + 2] = 255;
       }
     }
@@ -261,7 +263,7 @@ export class SurfaceMask {
 
   /**
    * Saves from before mixed colours counted: anything that no longer has the old wall's colour was painted.
-   * Rare colours part-way between the wall and a common one are the soft edges of its strokes.
+   * Rare colours part-way between the wall and a common one are the soft edges of its strokes; mostly wall stays wall.
    */
   recognisePaint(): void {
     const wall = this.baseColor;
@@ -274,18 +276,20 @@ export class SurfaceMask {
       count.set(c, (count.get(c) ?? 0) + 1);
     }
     const common = [...count].filter(([, n]) => n >= N / 100).map(([c]) => rgb(c));
-    const edgeOf = (c: Rgb, paint: Rgb) => {
+    /** How much of `paint` is in `c`; 1 when it is a colour of its own. */
+    const blend = (c: Rgb, paint: Rgb) => {
       const line = paint.map((v, i) => v - wall[i]!);
       const long = line.reduce((d, v) => d + v * v, 0);
-      if (long < 150) return false;
+      if (long < 150) return 1;
       const t = line.reduce((d, v, i) => d + v * (c[i]! - wall[i]!), 0) / long;
-      return t < 0.98 && c.every((v, i) => Math.abs(wall[i]! + line[i]! * t - v) <= 2);
+      return t < 0.98 && c.every((v, i) => Math.abs(wall[i]! + line[i]! * t - v) <= 2) ? t : 1;
     };
     const kind = new Map<number, number>();
     for (const [packed, n] of count) {
       const c = rgb(packed);
-      if (c.reduce((d, v, i) => d + Math.abs(v - wall[i]!), 0) <= 12) kind.set(packed, NO_PAPER);
-      else kind.set(packed, n < N / 100 && common.some((p) => edgeOf(c, p)) ? TINTED : PAINTED);
+      const t = n >= N / 100 ? 1 : Math.min(1, ...common.map((p) => blend(c, p)));
+      const bare = t <= 0.5 || c.reduce((d, v, i) => d + Math.abs(v - wall[i]!), 0) <= 12;
+      kind.set(packed, bare ? NO_PAPER : t < 1 ? TINTED : PAINTED);
     }
     for (let k = 0; k < N; k++) if (this.base[k * 4 + 3] === NO_PAPER) this.base[k * 4 + 3] = kind.get(at(k))!;
     this.recount();
@@ -358,17 +362,22 @@ export class SurfaceMask {
     return changed;
   }
 
-  /** Closes the last gaps: paper where the wall is papered, paint (if there is any) where it is painted. */
-  hangRest(pattern: number, paint: boolean): void {
-    this.closeGaps();
-    const paper = new Int32Array(MASK_SIZE);
-    for (let k = 0; k < N; k++) if (!this.excluded[k] && this.covered(k)) paper[k % MASK_SIZE]! += this.showsPaper(k) ? 1 : -1;
+  /** Finishes a wall while papering: strips still missing get `pattern` whole, smaller gaps whatever is beside them. */
+  hangRest(pattern: number): void {
+    const open = new Uint8Array(MASK_SIZE);
     for (let k = 0; k < N; k++) {
-      if (this.excluded[k] || this.covered(k)) continue;
-      if (paint && paper[k % MASK_SIZE]! <= 0) this.apply(k, Channel.Paint, 255);
-      else this.paperAt(k, pattern);
+      if (this.excluded[k]) continue;
+      const i = k % MASK_SIZE;
+      if (this.data[k * 4 + 1]! >= PAINT_SHOWS || this.base[k * 4 + 3] !== NO_PAPER) open[i] = 2;
+      else if (open[i] === 0) open[i] = 1;
     }
-    this.touched();
+    for (let i = 0; i < MASK_SIZE; i++) {
+      const start = i;
+      while (open[i] === 1) i++;
+      const w = ((i - start) / MASK_SIZE) * this.width;
+      if (w >= MISSED_STRIP) this.hang((start / MASK_SIZE) * this.width, w, pattern);
+    }
+    this.closeGaps();
   }
 
   /** Share of the wall that shows new wallpaper. */
@@ -401,11 +410,6 @@ export class SurfaceMask {
 
   private covered(k: number): boolean {
     return this.data[k * 4 + 1]! >= PAINT_DONE || this.base[k * 4 + 3] !== NO_PAPER;
-  }
-
-  /** Covered in one pure colour or in paper. */
-  private solid(k: number): boolean {
-    return this.covered(k) && (this.data[k * 4 + 1]! >= PAINT_DONE || this.base[k * 4 + 3] !== TINTED);
   }
 
   private showsPaper(k: number): boolean {

@@ -1,9 +1,10 @@
-import { FINISH_AT, type Surface } from '../core/room';
+import type { Surface } from '../core/room';
 import type { PointerSample } from '../input/router';
 import type { Aimer } from './aimer';
 
 export const TILE = 0.5; // metres
 const STRIP = 0.5;
+const FINISH_AT = 0.96; // above the brushes' 0.95: beside a wide window one missing strip is only 4%
 
 export type LayRefusal = 'not-floor' | 'floor-dirty' | 'not-wall' | 'dirty' | 'broken';
 export type LayMode = 'tile' | 'paper';
@@ -75,7 +76,7 @@ export class LayTool {
     this.changed += n;
     if (!f.paintDone && (this.held === 'tile' ? f.mask.layProgress() : f.mask.paintProgress()) >= FINISH_AT) {
       if (this.held === 'tile') f.mask.layRest(pattern);
-      else f.mask.hangRest(pattern, f.paint !== null);
+      else f.mask.hangRest(pattern);
       f.paintDone = true;
     }
     this.onLaid(f, x, y);
