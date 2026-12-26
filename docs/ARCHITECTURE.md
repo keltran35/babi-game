@@ -51,3 +51,10 @@ IndexedDB `babi`: `meta` (đồ đạc, bước) và `surfaces` (mỗi bề mặ
 
 ## Phòng và đơn cố định
 Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt. `STYLES`, `SHOPS`, `STYLE_NAMES`, `SHOP_NAMES` không được thêm, bớt hay đổi thứ tự; nhóm phòng mới thì lập danh sách và chuỗi đơn mới, như `quan-<n>`. Test "never change" trong `content.test.ts` canh việc này cho 10 phong cách và 60 đơn đầu.
+
+## Ánh sáng, hạt, nhạc, ảnh
+- `render/daylight.ts` chứa toàn bộ thông số ánh sáng theo giờ; `Game` hoà giữa hai giờ rồi đưa cho `Stage`, `RoomView`, `ItemsView`.
+- `render/lamps.ts`: 3 đèn thật đi theo 3 đèn đầu tiên trong phòng, đèn còn lại chỉ phát sáng. Ban ngày đèn rời khỏi cảnh nên không tốn gì. Đổi số đèn làm three.js phải dựng shader mới, nên shader được dựng ngầm khi mở phòng (`Stage.prepare`).
+- `render/particles.ts`: một draw call, mọi hạt đều phải tắt trong vài giây, nếu không game sẽ vẽ mãi và tốn pin.
+- `core/melody.ts` là hàm thuần (số ô nhịp, seed → nốt nhạc); `audio/music.ts` chỉ phát.
+- Ảnh "trước" được dựng lại từ dữ liệu phòng, không lưu gì thêm.

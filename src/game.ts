@@ -4,7 +4,7 @@ import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
 import { makeWishes, type Wish } from './core/wishes';
 import { lenders, wishCount } from './content/levels';
 import { History } from './core/history';
-import { SCHEMA_VERSION, captureSurface, restoreSurface, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
+import { SCHEMA_VERSION, TIMES, captureSurface, restoreSurface, type TimeOfDay, type MetaSave, type SaveData, type SurfaceSave } from './core/save';
 import { PointerRouter } from './input/router';
 import { PointerSource } from './input/pointerSource';
 import { Stage } from './render/stage';
@@ -16,11 +16,19 @@ import { Aimer } from './tools/aimer';
 import { HandTool } from './tools/handTool';
 import { LayTool, type LayMode, type LayRefusal } from './tools/layTool';
 import { StrokeTool, type BrushId, type BrushPose, type Refusal } from './tools/strokeTool';
-import { Sfx } from './audio/sfx';
+import { Sfx, stuffOf } from './audio/sfx';
+import { blend, lightAt, type Light } from './render/daylight';
+import { Particles, onSurface, type Burst } from './render/particles';
+import type { Shots } from './ui/photoBox';
+import * as THREE from 'three';
 
 const FINISH_AT = 0.95;
 const DRY_EVERY = 1 / 20;
 const HINT_SECONDS = 2.4;
+const DUSK_SECONDS = 0.9;
+const UP = new THREE.Vector3(0, 1, 0);
+const CONFETTI = ['#e8574a', '#f3c13a', '#5fa777', '#4f8fc4', '#e88aa0', '#fff3d6'];
+const FOLK = new Set(['hanoi', 'indochine', 'taphoa', 'pho', 'cafecoc', 'banhmi', 'hottoc', 'tet']);
 
 export type ToolId = 'hand' | BrushId | 'tile' | 'paper';
 export type Step = 'trash' | 'repair' | 'clean' | 'paint' | 'floor' | 'furnish' | 'done';
@@ -60,7 +68,9 @@ export class Game {
   readonly brush: StrokeTool;
   readonly hand: HandTool;
   readonly layer: LayTool;
-  readonly sfx = new Sfx();
+  readonly sfx: Sfx;
+  /** Light in the room, chosen by the player. */
+  time: TimeOfDay = 'day';
   readonly wishes: readonly Wish[];
   /** Ids of wishes that came true. */
   readonly granted = new Set<string>();
@@ -83,12 +93,17 @@ export class Game {
   private sound = false;
   private strokeBefore: SurfaceSave | null = null;
   private step: Step;
+  private readonly specks = new Particles();
+  /** Metres of brush stroke that have not shed anything yet. */
+  private shed = 0;
+  private light: Light;
+  private fade: { from: Light; to: Light; t: number } | null = null;
   private pendingMs = 0;
   private dryClock = 0;
   private hintLeft = 0;
   private shown: { pose: BrushPose; tool: BrushId; color: string } | null = null;
 
-  constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, catalog: readonly ItemDef[], saved: SaveData | null, earned: ReadonlySet<string>, private readonly on: GameEvents) {
+  constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, private readonly catalog: readonly ItemDef[], saved: SaveData | null, earned: ReadonlySet<string>, private readonly on: GameEvents) {
     this.surfaces = buildSurfaces(level);
     this.items = new RoomItems(level, this.surfaces, catalog);
     this.wishes = makeWishes(level, catalog, wishCount(level), lenders(level));
@@ -97,11 +112,19 @@ export class Game {
     this.step = this.currentStep();
     this.tool = STEP_TOOL[this.step];
 
-    this.stage = new Stage(canvas, level);
+    this.sfx = new Sfx(level.seed, FOLK.has(level.style) ? 'viet' : 'warm');
+    this.sfx.time = this.time;
+    this.stage = new Stage(canvas, level.room);
     this.rig = new CameraRig(this.stage.camera, level.room);
     this.room = new RoomView(level, this.surfaces);
     this.itemsView = new ItemsView(this.items, this.surfaces);
-    this.stage.scene.add(this.room.group, this.itemsView.group, this.toolView.group);
+    this.stage.scene.add(this.room.group, this.itemsView.group, this.toolView.group, this.specks.points);
+    this.light = lightAt(this.time, level.look);
+    this.applyLight();
+    this.itemsView.onBag = () => {
+      this.sfx.pop();
+      this.puff(this.itemsView.bagAt.clone().setY(0.45), 5);
+    };
 
     const aimer = new Aimer(this.surfaces, this.stage.camera, canvas);
     this.brush = new StrokeTool(aimer);
@@ -119,15 +142,24 @@ export class Game {
     this.layer.pattern.paper = level.papers[0]!;
     this.layer.onBegin = (s) => (this.strokeBefore = captureSurface(s));
     this.layer.onRefused = refuse;
-    this.layer.onLaid = () => this.sfx.click();
+    this.layer.onLaid = (s, x, y) => {
+      this.sfx.click();
+      this.puff(onSurface(s, x, y), 5);
+    };
     this.hand = new HandTool(this.items, this.itemsView, aimer, {
       commit: (before) => this.commitItems(before),
-      collected: () => {
-        this.sfx.pop();
-        this.emitProgress();
-      },
+      collected: () => this.emitProgress(),
       unpacked: on.unpacked,
-      dropped: () => this.sfx.thud(),
+      dropped: (uid) => {
+        const p = this.items.find(uid);
+        const at = this.itemsView.positionOf(uid);
+        if (!p || !at) return;
+        const def = this.items.def(p);
+        this.sfx.land(stuffOf(def), Math.min(1, (def.w * def.d * def.h) / 0.8));
+        if (def.kind !== 'floor') return;
+        const reach = new THREE.Vector3(def.w / 2, 0, def.d / 2).applyAxisAngle(UP, p.rot);
+        this.puff(at, 8 + Math.round(def.w * def.d * 14), new THREE.Vector3(Math.abs(reach.x), 0.01, Math.abs(reach.z)));
+      },
       noRoom: () => refuse('no-room'),
       boxTapped: () => on.notice('pull-from-box'),
     });
@@ -158,6 +190,7 @@ export class Game {
     this.brush.pressureSupported = () => this.source.reading.pressureSupported;
     document.addEventListener('visibilitychange', () => this.sfx.setHidden(document.hidden));
     this.updateVisibility();
+    this.warmLamps();
     this.stage.onFrame = (dt) => this.frame(dt);
     this.emitProgress();
     this.emitActions();
@@ -217,6 +250,61 @@ export class Game {
     this.on.dirty();
   }
 
+  /** Changes the light; it fades over, and the room is remembered that way. */
+  setTime(time: TimeOfDay): void {
+    if (time === this.time) return;
+    this.time = this.sfx.time = time;
+    const from = blend(lightAt('day', this.level.look), this.light, this.light, 0);
+    this.fade = { from, to: lightAt(time, this.level.look), t: 0 };
+    this.warmLamps();
+    this.sfx.dusk();
+    this.on.dirty();
+  }
+
+  /** A stroke or drag is under way. */
+  get busy(): boolean {
+    return this.gesture !== null;
+  }
+
+  get hasLamp(): boolean {
+    return this.items.placed.some((p) => this.items.has(p, 'lamp'));
+  }
+
+  /** The room now, and as it was found: rebuilt from the level, so nothing had to be kept. */
+  takePhoto(): Shots {
+    this.hand.select(null);
+    this.emitActions();
+    this.brush.hover(null);
+    this.drawTool();
+    this.itemsView.update(0);
+    this.specks.points.visible = false;
+    this.sfx.shutter();
+    const found: { room?: RoomView; items?: ItemsView } = {};
+    try {
+      const after = this.stage.picture(1500, 1000);
+      const square = this.stage.picture(900, 900, 1.2);
+      const surfaces = buildSurfaces(this.level);
+      if (this.sound) for (const s of surfaces) s.mask.settle(Channel.Damage, 255);
+      const room = (found.room = new RoomView(this.level, surfaces));
+      const items = (found.items = new ItemsView(new RoomItems(this.level, surfaces, this.catalog), surfaces));
+      const day = lightAt('day', this.level.look);
+      room.views.forEach((v) => v.sync());
+      room.updateVisibility(this.stage.camera.position);
+      room.setSky(day.sky);
+      items.update(0);
+      this.room.group.visible = this.itemsView.group.visible = false;
+      this.stage.scene.add(room.group, items.group);
+      this.stage.setLight(day);
+      return { after, pair: { before: this.stage.picture(900, 900, 1.2), after: square } };
+    } finally {
+      found.room?.dispose();
+      found.items?.dispose();
+      this.room.group.visible = this.itemsView.group.visible = true;
+      this.applyLight();
+      this.stage.restore();
+    }
+  }
+
   undo(): void {
     if (this.gesture || !this.history.undo()) return;
     this.afterTimeTravel();
@@ -244,7 +332,7 @@ export class Game {
   captureMeta(): MetaSave {
     return {
       schemaVersion: SCHEMA_VERSION, levelId: this.level.id, savedAt: Date.now(),
-      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb, wishes: [...this.granted], ...(this.sound && { sound: true }),
+      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb, wishes: [...this.granted], ...(this.sound && { sound: true }), ...(this.time !== 'day' && { time: this.time }),
     };
   }
 
@@ -269,6 +357,7 @@ export class Game {
       if (from) restoreSurface(s, from);
     }
     this.thumb = saved.meta.thumb;
+    if (saved.meta.time && TIMES.includes(saved.meta.time)) this.time = saved.meta.time;
     this.items.delivered = saved.meta.delivered;
     this.items.restore(saved.meta.items);
     // Saved between finishing the last wall and the delivery.
@@ -287,6 +376,7 @@ export class Game {
         this.commitSurface(s, this.strokeBefore);
         if (s.paintDone && !this.strokeBefore.paintDone) {
           this.shines.set(s, -0.2);
+          this.sparkle(s);
           this.sfx.chime();
         }
       }
@@ -312,6 +402,7 @@ export class Game {
       if (this.granted.has(w.id) || !w.met(this)) continue;
       this.granted.add(w.id);
       this.sfx.heart();
+      this.specks.emit(new THREE.Vector3(0, this.level.room.height * 0.4, 0), { count: 16, colors: ['#e8485a', '#f27a86', '#ffb0b8'], shape: 'heart', size: 0.2, life: 1.7, speed: 0.5, gravity: -0.7, spread: new THREE.Vector3(1.4, 0.3, 1.2) });
       this.on.wish(w);
       this.on.dirty();
     }
@@ -379,8 +470,10 @@ export class Game {
       this.on.dirty();
     }
     if (next === 'done') {
-      this.sfx.chime();
+      this.sfx.fanfare();
       this.takeThumb();
+      const { width, depth, height } = this.level.room;
+      this.specks.emit(new THREE.Vector3(0, height, 0), { count: 170, colors: CONFETTI, shape: 'chip', size: 0.11, life: 3, speed: 0.6, gravity: 2.2, spread: new THREE.Vector3(width / 2, 0.5, depth / 2) });
     }
     this.on.step(next);
   }
@@ -395,6 +488,13 @@ export class Game {
       this.stage.invalidate();
     }
     this.animateSurfaces(dt);
+    if (this.fade && (this.fade.t > 0 || this.stage.prepared)) {
+      const f = this.fade;
+      f.t = Math.min(1, f.t + dt / DUSK_SECONDS);
+      blend(this.light, f.from, f.to, f.t * f.t * (3 - 2 * f.t));
+      if (f.t >= 1) this.fade = null;
+      this.applyLight();
+    }
     if (this.itemsView.update(dt)) {
       this.itemsView.updateVisibility((id) => this.room.isWallVisible(id));
       this.stage.invalidate(true);
@@ -402,7 +502,9 @@ export class Game {
 
     const active = this.brush.active;
     this.sfx.stroke(this.brush.currentTool, active && dt > 0 ? this.brush.travelled / dt : 0, this.brush.pose?.press ?? 0);
+    if (active) this.shedFrom(this.brush.travelled);
     this.brush.travelled = 0;
+    if (this.specks.update(dt, this.stage.halfHeight)) this.stage.invalidate();
     if (active) this.checkDone(active);
 
     let changed = false;
@@ -471,7 +573,46 @@ export class Game {
   private celebrate(surface: Surface, channel: Channel): void {
     this.finishing.push({ surface, channel });
     this.shines.set(surface, -0.2);
+    this.sparkle(surface);
     this.sfx.chime();
+  }
+
+  /** Lamplight and daylight need shaders of their own: built ahead, or the first change would freeze for a second or two. */
+  private warmLamps(): void {
+    this.itemsView.lamps.eachWay(() => this.stage.prepare());
+  }
+
+  private applyLight(): void {
+    this.stage.setLight(this.light);
+    this.room.setSky(this.light.sky);
+    this.itemsView.setLamps(this.light.lamps);
+  }
+
+  /** Suds, plaster dust or drops of paint along the stroke. */
+  private shedFrom(metres: number): void {
+    const p = this.brush.pose;
+    this.shed += metres;
+    if (!p || this.shed < 0.05) return;
+    const count = Math.min(4, Math.floor(this.shed / 0.05));
+    this.shed = 0;
+    if (p.x < 0 || p.y < 0 || p.x > p.surface.width || p.y > p.surface.height) return;
+    const tool = this.brush.currentTool;
+    const push = new THREE.Vector3(...p.surface.normal).multiplyScalar(0.35);
+    const look: Pick<Burst, 'colors' | 'shape' | 'size' | 'gravity' | 'life'> =
+      tool === 'clean' ? { colors: ['#ffffff', '#d8f0f6', '#bfe4ee'], shape: 'dot', size: 0.045, gravity: -0.3, life: 0.6 }
+      : tool === 'paint' ? { colors: [this.brush.currentColor], shape: 'dot', size: 0.026, gravity: 4, life: 0.6 }
+      : { colors: ['#d9cdb4', '#b7a888', '#efe6d2'], shape: 'chip', size: 0.05, gravity: 5, life: 0.8 };
+    this.specks.emit(onSurface(p.surface, p.x, p.y), { ...look, count, speed: 0.3, push, spread: new THREE.Vector3(p.shape.rx, p.shape.rx, p.shape.rx).multiplyScalar(0.5) });
+  }
+
+  private puff(at: THREE.Vector3, count: number, spread?: THREE.Vector3): void {
+    this.specks.emit(at, { count, colors: ['#f3e9d6', '#d9cbb0'], shape: 'dot', size: 0.07, life: 0.55, speed: 0.4, gravity: -0.15, ...(spread && { spread }) });
+  }
+
+  private sparkle(s: Surface): void {
+    const spread = new THREE.Vector3(...s.u).multiplyScalar(s.width / 2).add(new THREE.Vector3(...s.v).multiplyScalar(s.height / 2));
+    spread.set(Math.abs(spread.x), Math.abs(spread.y), Math.abs(spread.z));
+    this.specks.emit(onSurface(s, s.width / 2, s.height / 2, 0.08), { count: Math.min(40, 8 + Math.round(s.width * s.height * 2)), colors: ['#fff6cf', '#ffe08a', '#ffffff'], shape: 'star', size: 0.17, life: 1, speed: 0.12, gravity: -0.1, spread });
   }
 
   /** Completes a running auto-finish at once, so undo sees a stable state. */

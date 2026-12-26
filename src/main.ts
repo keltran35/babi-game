@@ -3,9 +3,10 @@ import { levelById } from './content/levels';
 import catalog from './content/catalog.json';
 import type { ItemDef } from './core/items';
 import type { LevelDef } from './core/room';
-import { SaveError, type SaveData } from './core/save';
+import { SaveError, TIMES, type SaveData } from './core/save';
 import { Game, STEP_TOOL, type Notice, type Step } from './game';
-import { Hud } from './ui/hud';
+import { Hud, soundPrefs } from './ui/hud';
+import { showPhoto } from './ui/photoBox';
 import { Depot } from './ui/depot';
 import { showHome } from './ui/home';
 import { mountDebugPanel } from './ui/debugPanel';
@@ -109,6 +110,22 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     home: () => void leave(),
     hint: () => game.hint(),
     mute: (m) => (game.sfx.muted = m),
+    music: (on) => (game.sfx.musicOn = on),
+    light: () => {
+      const next = TIMES[(TIMES.indexOf(game.time) + 1) % TIMES.length]!;
+      game.setTime(next);
+      hud.time(next);
+      if (next === 'night' && !game.hasLamp) hud.toast('Đặt vài chiếc đèn vào phòng để thắp sáng buổi tối');
+    },
+    photo: () => {
+      if (game.busy) return;
+      const failed = () => hud.toast('Không lưu được ảnh');
+      try {
+        showPhoto(root, level, game.takePhoto(), failed);
+      } catch {
+        failed(); // out of canvas memory
+      }
+    },
     fingers: (m) => (game.router.fingerMode = m),
     undo: () => game.undo(),
     redo: () => game.redo(),
@@ -175,6 +192,10 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     dirty: (id) => slot?.mark(id),
   });
   hud.setTool(game.tool);
+  hud.time(game.time);
+  const prefs = soundPrefs();
+  game.sfx.muted = prefs.muted;
+  game.sfx.musicOn = prefs.music;
   hud.wishes(game.wishes, game.granted);
 
   if (slot && !problem) {

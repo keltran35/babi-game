@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LevelDef } from '../core/room';
+import type { Light } from './daylight';
 
 const FOV = 30;
 const MIN_ASPECT = 1.25;
@@ -10,6 +11,7 @@ export class Stage {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
   private readonly sun = new THREE.DirectionalLight();
+  private readonly sky = new THREE.HemisphereLight();
   private needsFrame = true;
   private sizeDirty = true;
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -21,8 +23,7 @@ export class Stage {
   fps = 0;
   onFrame: (dt: number) => void = () => {};
 
-  constructor(canvas: HTMLCanvasElement, level: Pick<LevelDef, 'room' | 'look'>) {
-    const { look, room } = level;
+  constructor(canvas: HTMLCanvasElement, room: LevelDef['room']) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -30,11 +31,7 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-    this.scene.background = new THREE.Color(look.background);
-    this.sun.color.set(look.sun);
-    this.sun.intensity = look.sunPower;
-
-    this.sun.position.set(3.5, 7, 4.5);
+    this.scene.background = new THREE.Color();
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.radius = 4;
@@ -45,12 +42,38 @@ export class Stage {
     c.left = c.bottom = -reach;
     c.right = c.top = reach;
     c.far = 20;
-    this.scene.add(this.sun, new THREE.HemisphereLight('#ffffff', look.ground, 2.1));
+    this.scene.add(this.sun, this.sky);
 
     canvas.addEventListener('webglcontextrestored', () => this.invalidate(true));
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.applySize();
     this.renderer.setAnimationLoop((t) => this.tick(t));
+  }
+
+  setLight(l: Light): void {
+    (this.scene.background as THREE.Color).copy(l.background);
+    this.sun.color.copy(l.sun);
+    this.sun.intensity = l.sunPower;
+    this.sun.position.copy(l.sunAt);
+    this.sky.color.copy(l.above);
+    this.sky.groundColor.copy(l.below);
+    this.sky.intensity = l.fill;
+    this.invalidate(true);
+  }
+
+  /** Starts building the shaders the scene needs as it is lit now, without waiting for them. */
+  prepare(): void {
+    this.renderer.compile(this.scene, this.camera);
+  }
+
+  /** False while shaders are still being built; drawing with them would freeze the game. */
+  get prepared(): boolean {
+    return (this.renderer.info.programs as unknown as { isReady(): boolean }[]).every((p) => p.isReady());
+  }
+
+  /** Half the height of the picture in real pixels. */
+  get halfHeight(): number {
+    return this.renderer.domElement.height / 2;
   }
 
   invalidate(shadows = false): void {
@@ -71,6 +94,29 @@ export class Stage {
     return out.toDataURL('image/jpeg', 0.8);
   }
 
+  /** A picture of the scene as it is now, at any size. Call restore() after the last one. */
+  picture(width: number, height: number, zoom = 1): HTMLCanvasElement {
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.camera.zoom = zoom;
+    this.frameCamera(width / height);
+    this.camera.zoom = 1;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    out.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
+    return out;
+  }
+
+  /** Back to the screen's own size, drawn at once so nothing flickers. */
+  restore(): void {
+    this.applySize();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+  }
+
   /** Resizing clears the canvas, so it waits for the next tick and is followed by a render at once. */
   private resize(): void {
     this.sizeDirty = true;
@@ -84,12 +130,16 @@ export class Stage {
     const h = el.clientHeight || 1;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    this.frameCamera(w / h);
+    this.invalidate();
+  }
+
+  private frameCamera(aspect: number): void {
+    this.camera.aspect = aspect;
     // Upright iPad or Split View: keep the horizontal view so the room still fits.
     const half = Math.tan((FOV / 2) * THREE.MathUtils.DEG2RAD) * Math.max(1, MIN_ASPECT / this.camera.aspect);
     this.camera.fov = 2 * Math.atan(half) * THREE.MathUtils.RAD2DEG;
     this.camera.updateProjectionMatrix();
-    this.invalidate();
   }
 
   private tick(time: number): void {

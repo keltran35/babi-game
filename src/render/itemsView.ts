@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { TRASH_KINDS, type Placed, type RoomItems, type TrashPiece } from '../core/items';
+import { TRASH_KINDS, type ItemDef, type Placed, type RoomItems, type TrashPiece } from '../core/items';
 import type { Surface } from '../core/room';
+import { Lamps, isLamp } from './lamps';
 import { bagGeometry, boxGeometry, dyeGeometry, itemGeometry, trashGeometry } from './models';
 
 interface View {
@@ -38,7 +39,10 @@ export class ItemsView {
   private readonly mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
   private readonly badMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, color: '#ff8a7a', emissive: '#a01808', emissiveIntensity: 0.6 });
   private readonly bag: THREE.Mesh;
+  readonly lamps = new Lamps();
   private bagKick = 0;
+  /** Collected litter reaches the bag. */
+  onBag: () => void = () => {};
   private readonly pad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly ring = new THREE.Group();
   private readonly ringMesh: THREE.Mesh;
@@ -64,7 +68,7 @@ export class ItemsView {
     this.knob.renderOrder = 9;
     this.ring.add(this.ringMesh, this.knob);
     this.pad.visible = this.ring.visible = false;
-    this.group.add(this.bag, this.pad, this.ring);
+    this.group.add(this.bag, this.pad, this.ring, this.lamps.group);
     this.sync(null, true, null);
     for (const v of [...this.items.values(), ...this.boxes.values()]) v.bounce = -1; // no fanfare on load
   }
@@ -115,7 +119,7 @@ export class ItemsView {
       this.recolor(p, v);
       this.target(p, v);
       if (fresh) this.snapTo(v);
-      v.mesh.material = p.uid === held && !ok ? this.badMat : this.mat;
+      v.mesh.material = p.uid === held && !ok ? this.badMat : isLamp(s.def(p)) ? this.lamps.material : this.mat;
     }
     this.prune(this.items, uids);
 
@@ -126,6 +130,30 @@ export class ItemsView {
   /** Follows wall visibility after the camera moved. */
   updateVisibility(wallVisible: (id: string) => boolean): void {
     for (const v of this.items.values()) v.group.visible = v.wall === null || wallVisible(v.wall);
+    this.lamps.follow(this.lit());
+  }
+
+  /** How brightly the player's lamps burn, 0..1. */
+  setLamps(level: number): void {
+    this.lamps.level = level;
+    this.lamps.follow(this.lit());
+  }
+
+  /** Where an item stands on screen right now. */
+  positionOf(uid: string): THREE.Vector3 | null {
+    return this.items.get(uid)?.pos ?? null;
+  }
+
+  get bagAt(): THREE.Vector3 {
+    return this.bag.position;
+  }
+
+  private *lit(): Iterable<{ def: ItemDef; at: THREE.Object3D }> {
+    for (const p of this.state.placed) {
+      const v = this.items.get(p.uid);
+      const def = this.state.def(p);
+      if (v?.group.visible && isLamp(def)) yield { def, at: v.group };
+    }
   }
 
   bounce(uid: string): void {
@@ -200,6 +228,7 @@ export class ItemsView {
         f.mesh.removeFromParent();
         this.flights.splice(i, 1);
         this.bagKick = 1;
+        this.onBag();
       }
     }
     if (this.bagKick > 0) {
@@ -214,6 +243,7 @@ export class ItemsView {
       this.bag.visible = show;
       moving = true;
     }
+    if (moving) this.lamps.follow(this.lit());
     return moving;
   }
 
@@ -224,6 +254,7 @@ export class ItemsView {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
+    this.lamps.dispose();
     this.mat.dispose();
     this.badMat.dispose();
     this.group.removeFromParent();

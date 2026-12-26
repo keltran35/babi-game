@@ -20,7 +20,7 @@ export async function unpackSave(file: Blob): Promise<SaveData> {
 
 /** Share sheet on iPad (downloads are awkward in an installed app), plain download elsewhere. */
 export async function offerFile(blob: Blob, name: string): Promise<void> {
-  const file = new File([blob], name, { type: 'application/gzip' });
+  const file = new File([blob], name, { type: blob.type || 'application/gzip' });
   if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });

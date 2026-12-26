@@ -58,3 +58,12 @@
 | Mã đồ mới trùng mã đồ Bauhaus, làm đổi phòng cũ | Sửa trước khi commit; test cấm trùng mã và canh phòng cũ không đổi |
 | Khoảng cách tới đồ treo tường tính sai chỗ | Sửa, có unit test cho cả 4 tường |
 | Nguyện vọng "bày bàn thờ" được tính cả khi bày lên bàn trà | Sửa: kiểm đúng món đồ được nêu, có unit test |
+
+## M5
+| Vấn đề | Xử lý |
+|---|---|
+| Lần đầu đổi giờ bị đứng hình 1,5 giây | Sửa: dựng shader ngầm khi mở phòng, cho cả hai chiều sáng và tối; đo lại chiều sáng → tối, khung chậm nhất 56 ms |
+| Tắt mở nhạc nhanh hoặc quay lại app thì hai đoạn nhạc đè nhau | Sửa, có unit test |
+| Chụp ảnh khi đang chọn đồ thì nút xoay, cất vẫn hiện mà không chạy | Sửa, có e2e |
+| Chụp ảnh lỗi giữa chừng làm phòng méo hình, không báo gì | Sửa, có e2e |
+| Thông báo lưu ảnh lỗi nằm khuất sau khung ảnh | Sửa |
