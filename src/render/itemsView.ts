@@ -180,6 +180,11 @@ export class ItemsView {
   }
 
   pick(ray: THREE.Ray): Picked | null {
+    return this.hit(ray)?.what ?? null;
+  }
+
+  /** The nearest item or box under a ray, and how far away it is. */
+  hit(ray: THREE.Ray): { d: number; what: Picked } | null {
     this.ray.ray.copy(ray);
     let best: { d: number; what: Picked } | null = null;
     // Things on the street cannot be grabbed through the wall in front of them.
@@ -193,7 +198,7 @@ export class ItemsView {
     };
     for (const [uid, v] of this.items) test(v, { type: 'item', uid });
     for (const [id, v] of this.boxes) test(v, { type: 'box', id });
-    return (best as { what: Picked } | null)?.what ?? null;
+    return best;
   }
 
   /** Advances animation. Returns true while anything moves. */

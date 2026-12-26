@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import type { Vec3 } from '../core/room';
 
 const clamp = THREE.MathUtils.clamp;
+/** Metres from what is looked at: near enough for the small things on a table. */
+const NEAREST = 1.5;
+const LOWEST = 0.4;
 
 /** Damped orbit around the middle of what there is to see; `x` and `z` say how far that is from the room's own. */
 export class CameraRig {
@@ -16,8 +20,7 @@ export class CameraRig {
   /** What the camera looks at: the room's middle, or nearer to where the player zoomed in. */
   private readonly target: THREE.Vector3;
   private readonly tTarget: THREE.Vector3;
-  private readonly side = new THREE.Vector3();
-  private readonly up = new THREE.Vector3();
+  private readonly to = new THREE.Vector3();
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly room: { width: number; depth: number; height: number; x?: number; z?: number }) {
     this.home = this.dist = this.tDist = 14.5 * Math.max(Math.hypot(room.width, room.depth) / 6.4, room.height / 2.8);
@@ -28,24 +31,44 @@ export class CameraRig {
     this.apply();
   }
 
-  /** `at`: the point to zoom towards, from the room's middle, in half screen heights (y up). */
-  drag(dx: number, dy: number, zoom: number, at?: { x: number; y: number }): void {
+  /** `at`: the place in the room to zoom towards; it keeps its place on the screen. */
+  drag(dx: number, dy: number, zoom: number, at?: Vec3): void {
     const before = this.tDist;
     this.tYaw -= dx * 0.0055;
     this.tPitch = clamp(this.tPitch + dy * 0.0045, 0.12, 1.35);
-    this.tDist = clamp(this.tDist / zoom, 4, this.far);
-    if (at && zoom !== 1) {
-      // Whatever was between the fingers stays there.
-      const pull = (before - this.tDist) * Math.tan((this.camera.fov / 2) * THREE.MathUtils.DEG2RAD) / this.camera.zoom;
-      this.camera.matrixWorld.extractBasis(this.side, this.up, new THREE.Vector3());
-      this.tTarget.addScaledVector(this.side, at.x * pull).addScaledVector(this.up, at.y * pull);
-    }
+    this.tDist = clamp(this.tDist / zoom, NEAREST, this.far);
+    if (at && zoom !== 1) this.tTarget.sub(this.to.set(...at)).multiplyScalar(this.tDist / before).add(this.to);
     // The further in, the further from the middle; zoomed out again, the room is back in the centre.
     const free = clamp((1 - this.tDist / this.home) * 1.6, 0, 1);
     const { width, depth, height } = this.room;
-    for (const [axis, half] of [['x', width / 2], ['y', height / 2], ['z', depth / 2]] as const)
+    for (const [axis, half] of [['x', width / 2], ['z', depth / 2]] as const)
       this.tTarget[axis] = this.centre[axis] + clamp(this.tTarget[axis] - this.centre[axis], -half * free, half * free);
-    this.tTarget.y = clamp(this.tTarget.y, Math.min(0.4, this.centre.y), height); // never low enough to look from under the floor
+    const y = this.centre.y;
+    // Never low enough to look from under the floor.
+    const low = Math.max(y * (1 - free), LOWEST - Math.sin(this.tPitch) * this.tDist);
+    this.tTarget.y = clamp(this.tTarget.y, low, Math.max(low, y + (height - y) * free));
+  }
+
+  /** Where a ray crosses the upright plane of what the camera looks at: for pointing past the room. */
+  beside(from: Vec3, dir: Vec3): Vec3 {
+    const n = this.camera.getWorldDirection(this.to);
+    const t = ((this.target.x - from[0]) * n.x + (this.target.y - from[1]) * n.y + (this.target.z - from[2]) * n.z) / (dir[0] * n.x + dir[1] * n.y + dir[2] * n.z);
+    return [from[0] + dir[0] * t, from[1] + dir[1] * t, from[2] + dir[2] * t];
+  }
+
+  /** Runs `job` with the whole room in view, from the side the player is looking from. */
+  fromHome(job: () => void): void {
+    const [dist, target] = [this.dist, this.target.clone()];
+    this.dist = this.home;
+    this.target.copy(this.centre);
+    this.apply();
+    try {
+      job();
+    } finally {
+      this.dist = dist;
+      this.target.copy(target);
+      this.apply();
+    }
   }
 
   /** Returns true while the camera is still moving. */

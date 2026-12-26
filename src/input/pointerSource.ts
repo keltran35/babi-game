@@ -16,7 +16,7 @@ export class PointerSource {
     type: '-', pressure: 0, altitudeDeg: 90, azimuthDeg: 0, coalesced: 0, pressureSupported: false,
   };
 
-  constructor(canvas: HTMLCanvasElement, router: PointerRouter, onFirstTouch: () => void, onWheel: (zoom: number) => void) {
+  constructor(canvas: HTMLCanvasElement, router: PointerRouter, onFirstTouch: () => void, onWheel: (zoom: number, x: number, y: number) => void) {
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       onFirstTouch();
@@ -42,7 +42,7 @@ export class PointerSource {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      onWheel(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002));
+      onWheel(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.002), e.offsetX, e.offsetY);
     }, { passive: false });
     // Stops iPadOS text selection, magnifier and double-tap zoom under the pen.
     canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });

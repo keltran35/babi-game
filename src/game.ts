@@ -1,6 +1,6 @@
 import { Channel } from './core/surfaceMask';
 import { extentOf } from './core/openings';
-import { FINISH_AT, buildSurfaces, type LevelDef, type Surface } from './core/room';
+import { FINISH_AT, buildSurfaces, hitPlane, pickSurface, type LevelDef, type Surface, type Vec3 } from './core/room';
 import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
 import { makeWishes, type Wish } from './core/wishes';
 import { lenders, wishCount } from './content/levels';
@@ -79,6 +79,7 @@ export class Game {
   inputMs = 0;
 
   private readonly rig: CameraRig;
+  private readonly aimer: Aimer;
   private readonly room: RoomView;
   private readonly itemsView: ItemsView;
   private readonly toolView = new ToolView();
@@ -101,6 +102,7 @@ export class Game {
   private pendingMs = 0;
   private dryClock = 0;
   private hintLeft = 0;
+  private readonly zoomed: { at: number; x: number; y: number; to: Vec3 } = { at: -Infinity, x: 0, y: 0, to: [0, 0, 0] };
   private shown: { pose: BrushPose; tool: BrushId; color: string } | null = null;
 
   constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, private readonly catalog: readonly ItemDef[], saved: SaveData | null, earned: ReadonlySet<string>, private readonly on: GameEvents) {
@@ -126,7 +128,7 @@ export class Game {
       this.puff(this.itemsView.bagAt.clone().setY(0.45), 5);
     };
 
-    const aimer = new Aimer(this.surfaces, this.stage.camera, canvas);
+    const aimer = (this.aimer = new Aimer(this.surfaces, this.stage.camera, canvas));
     this.brush = new StrokeTool(aimer);
     this.brush.color = level.paints[0]!;
     if (this.tool === 'clean' || this.tool === 'paint' || this.tool === 'repair') this.brush.tool = this.tool;
@@ -180,12 +182,12 @@ export class Game {
       strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand : this.gesture === 'tile' ? this.layer : this.brush).move(p)),
       strokeEnd: () => this.endGesture(),
       hover: (p) => this.brush.hover(this.tool === 'hand' || this.tool === 'tile' || this.tool === 'paper' ? null : p),
-      camera: (dx, dy, zoom, at) => this.rig.drag(dx, dy, zoom, at && this.stage.fromRoom(at.x, at.y)),
+      camera: (dx, dy, zoom, at) => this.rig.drag(dx, dy, zoom, at && zoom !== 1 ? this.zoomPoint(at.x, at.y) : undefined),
       penDetected: on.penDetected,
       tap: (n) => (n === 2 ? this.undo() : n === 3 && this.redo()),
     });
     this.source = new PointerSource(
-      canvas, this.router, () => this.sfx.unlock(), (zoom) => this.rig.drag(0, 0, zoom),
+      canvas, this.router, () => this.sfx.unlock(), (zoom, x, y) => this.rig.drag(0, 0, zoom, this.zoomPoint(x, y)),
     );
     this.brush.pressureSupported = () => this.source.reading.pressureSupported;
     document.addEventListener('visibilitychange', () => this.sfx.setHidden(document.hidden));
@@ -219,7 +221,7 @@ export class Game {
   }
 
   fetch(item: string): void {
-    this.hand.fetch(item, (wall) => this.room.isWallVisible(wall));
+    this.hand.fetch(item, (wall) => this.isWallAhead(wall));
   }
 
   setPattern(mode: LayMode, pattern: number): void {
@@ -250,7 +252,12 @@ export class Game {
     this.brush.hover(null);
     this.drawTool();
     this.itemsView.update(0);
-    this.thumb = this.stage.thumbnail();
+    this.rig.fromHome(() => {
+      this.updateVisibility();
+      this.thumb = this.stage.thumbnail();
+    });
+    this.updateVisibility();
+    this.stage.invalidate();
     this.on.dirty();
   }
 
@@ -522,6 +529,33 @@ export class Game {
       this.emitProgress();
     }
     this.drawTool();
+  }
+
+  /** In view and not behind the player, who may be close enough to stand inside the room. */
+  private isWallAhead(id: string): boolean {
+    const [nx, , nz] = this.surfaces.find((s) => s.id === id)!.normal;
+    const look = this.stage.camera.getWorldDirection(new THREE.Vector3());
+    return this.room.isWallVisible(id) && look.x * nx + look.z * nz < 0;
+  }
+
+  /**
+   * What lies under the fingers. Held while they stay about where they are: the view trails behind a pinch,
+   * and looking again at every step would drift.
+   */
+  private zoomPoint(x: number, y: number): Vec3 {
+    const z = this.zoomed;
+    const now = performance.now();
+    if (now - z.at > 200 || Math.hypot(x - z.x, y - z.y) > 24) {
+      const [from, dir] = this.aimer.line(x, y);
+      const along = (d: number): Vec3 => [from[0] + dir[0] * d, from[1] + dir[1] * d, from[2] + dir[2] * d];
+      const d = Math.min(pickSurface(this.surfaces, from, dir)?.distance ?? Infinity, this.itemsView.hit(this.aimer.cast(x, y))?.d ?? Infinity);
+      const ground = d < Infinity ? null : hitPlane(this.floor, from, dir);
+      z.to = d < Infinity ? along(d) : ground && this.items.inYard(ground.x, ground.y) ? along(ground.distance) : this.rig.beside(from, dir);
+      z.x = x;
+      z.y = y;
+    }
+    z.at = now;
+    return z.to;
   }
 
   private updateVisibility(): void {

@@ -226,3 +226,38 @@ test('things on the pavement cannot be grabbed through the front wall', async ({
   });
   expect(grabs).toEqual([null, 'x:2', 'x:1']); // behind the pillar, through the opening, from the street
 });
+
+test('zooming goes to the thing under the cursor, and to the next one after moving', async ({ page }) => {
+  await page.goto('/?room=pho&debug');
+  await ready(page);
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    const table = (uid: string, x: number, y: number) => ({ uid, item: 'p-table', on: 'floor', x, y, rot: 0, level: 0 });
+    g.items.restore({ trash: [], stored: [], placed: [table('x:1', 1.4, 3), table('x:2', 4.6, 1.6)] });
+    g.hand.select(null);
+  });
+  await still(page);
+  const look = (x: number, y: number) => page.evaluate(([x, y]) => {
+    const { camera } = (window as unknown as W).__game.stage;
+    const p = camera.position.clone().set(x! - 3.1, 0.72, 2.3 - y!);
+    const d = p.distanceTo(camera.position);
+    p.project(camera);
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, d };
+  }, [x, y]);
+  const wheel = async (step: number, times: number) => {
+    for (let i = 0; i < times; i++) await page.mouse.wheel(0, step);
+  };
+  const first = await look(1.4, 3);
+  await page.mouse.move(first.x, first.y);
+  await wheel(-60, 3);
+  await still(page);
+  const second = await look(4.6, 1.6);
+  await wheel(-1, 1); // still aimed at the first table, and then no pause before the second
+  await page.mouse.move(second.x, second.y);
+  await wheel(-60, 30);
+  await still(page);
+  const end = await look(4.6, 1.6);
+  expect(end.d).toBeGreaterThan(1);
+  expect(end.d).toBeLessThan(2.4);
+  expect(Math.hypot(end.x - second.x, end.y - second.y)).toBeLessThan(150); // it stayed under the cursor
+});

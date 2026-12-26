@@ -107,3 +107,11 @@
 | Đồ trượt, bị bấm hoặc được đặt xuyên qua tường mặt tiền | Sửa; trượt và đặt có unit test |
 | Đồ từ Kho đồ treo đúng chỗ cửa có thể mất khi mở save cũ | Sửa: không còn chỗ thì để nguyên, có unit test |
 | Dán giấy tự hoàn tất khi còn thiếu dải trên cửa | Sửa: ngưỡng 98% cho giấy dán |
+
+## Zoom sát
+| Vấn đề | Xử lý |
+|---|---|
+| Zoom vào đồ thì camera bay xuyên qua món đồ | Sửa: nhắm vào món gần nhất, có e2e |
+| Dời tay hoặc xoay rồi zoom vẫn về điểm cũ; chụm ngoài phòng thì nhìn xuống góc sàn | Sửa: nhắm lại khi tay dời quá 24 px |
+| Ảnh ở menu thành ảnh cận cảnh | Sửa: chụp từ góc toàn phòng, có unit test |
+| Đồ lấy từ Kho đồ treo lên tường sau lưng | Sửa: chỉ chọn tường phía trước |

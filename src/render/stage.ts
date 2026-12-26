@@ -168,12 +168,6 @@ export class Stage {
     this.invalidate();
   }
 
-  /** A point on the canvas as seen from the middle of the room, in half screen heights, y up. */
-  fromRoom(x: number, y: number): { x: number; y: number } {
-    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
-    return { x: (x - w / 2 - this.shift.x) / (h / 2), y: (h / 2 + this.shift.y - y) / (h / 2) };
-  }
-
   private frame(): void {
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
     this.camera.zoom = this.shift.z;
