@@ -42,5 +42,5 @@ Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt
 - **Giờ trong ngày:** một nút đổi Ban ngày → Hoàng hôn → Buổi tối, mỗi phòng nhớ giờ của mình. Đèn người chơi đặt vào phòng tự sáng khi trời tối.
 - **Phản hồi:** bọt khi lau, vụn vữa khi trét, giọt sơn đúng màu đang lăn, bụi khi đồ chạm sàn, lấp lánh khi xong một mặt, tim khi đạt nguyện vọng, giấy màu khi xong phòng.
 - **Âm thanh:** đồ gỗ, vải, kim loại, gốm, giấy, cây có tiếng đặt riêng. Nhạc và tiếng tắt riêng được.
-- **Nhạc nền:** mỗi phòng một giai điệu sinh bằng code; phòng Việt dùng ngũ cung với tiếng gảy. Chơi 24 nhịp, nghỉ 4 nhịp để khỏi mỏi tai.
+- **Nhạc nền:** 4 bản piano chậm, êm, soạn riêng cho game, chơi bằng mẫu piano thật; mỗi phòng mở đầu bằng một bản khác nhau, phòng Việt mở đầu bằng "Bến sông" (ngũ cung). Buổi tối chơi chậm hơn. Giữa hai bản có quãng nghỉ.
 - **Ảnh:** chụp căn phòng, đặt cạnh ảnh lúc mới nhận, lưu thành JPG.

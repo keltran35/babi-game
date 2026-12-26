@@ -1,10 +1,23 @@
-import { BEATS, bar, hz, type Note, type Scale } from '../core/melody';
+import { bar, hz, type Note } from '../core/melody';
 import type { TimeOfDay } from '../core/save';
 
-const BPM: Record<TimeOfDay, number> = { day: 74, dusk: 64, night: 56 };
+const PACE: Record<TimeOfDay, number> = { day: 1, dusk: 0.93, night: 0.86 };
 const AHEAD = 1.6; // seconds of notes queued, so a busy frame never leaves a gap
+const FILES = import.meta.glob<string>('./piano/*.mp3', { eager: true, query: '?url', import: 'default' });
 
-/** Plays the generated tune and a little outdoors: birds by day, crickets by night. */
+export type Piano = Map<number, AudioBuffer>;
+
+/** Recorded notes four semitones apart; the ones between are the nearest played a little faster or slower. */
+export async function loadPiano(ctx: BaseAudioContext): Promise<Piano> {
+  const notes = Object.entries(FILES).map(async ([path, url]) => {
+    const file = await fetch(url);
+    if (!file.ok) throw new Error(`${url}: ${file.status}`);
+    return [parseInt(path.split('/').pop()!), await ctx.decodeAudioData(await file.arrayBuffer())] as const;
+  });
+  return new Map(await Promise.all(notes));
+}
+
+/** Plays the written piano pieces, one after another. */
 export class Music {
   private n = 0;
   private next = 0;
@@ -13,12 +26,13 @@ export class Music {
   private run: GainNode | null = null;
   time: TimeOfDay = 'day';
 
-  constructor(private readonly ctx: BaseAudioContext, private readonly out: AudioNode, private readonly seed: number, private readonly scale: Scale) {}
+  constructor(private readonly ctx: BaseAudioContext, private readonly out: AudioNode, private readonly piano: Piano, private readonly seed: number, private readonly folk: boolean) {}
 
   start(): void {
     if (this.timer) return;
     this.next = this.ctx.currentTime + 0.3;
-    this.timer = window.setInterval(() => this.fill(this.ctx.currentTime + AHEAD), 400);
+    this.fill(this.ctx.currentTime + AHEAD);
+    this.timer = window.setInterval(() => this.fill(this.ctx.currentTime + AHEAD), 500);
   }
 
   stop(): void {
@@ -33,55 +47,29 @@ export class Music {
     // After a long pause, carry on from now rather than rush through what was missed.
     if (this.next < this.ctx.currentTime) this.next = this.ctx.currentTime + 0.1;
     while (this.next < until) {
-      const beat = 60 / BPM[this.time];
-      for (const note of bar(this.n, this.seed, this.scale)) this.play(note, this.next + note.at * beat, note.length * beat);
-      this.outdoors(this.next, beat * BEATS);
-      this.next += beat * BEATS;
-      this.n++;
+      const { beats, bpm, notes } = bar(this.n++, this.seed, this.folk);
+      const beat = 60 / (bpm * PACE[this.time]);
+      for (const note of notes) this.play(note, this.next + note.at * beat, note.length * beat);
+      this.next += beats * beat;
     }
   }
 
   private play(note: Note, at: number, length: number): void {
-    const f = hz(note.pitch);
-    // A hand never lands exactly on the beat.
-    const t = at + Math.random() * 0.018;
-    if (note.voice === 'bass') this.tone('sine', f, t, length, note.volume * 0.26, 0.03);
-    else if (note.voice === 'chord') {
-      this.tone('sine', f, t, length, note.volume * 0.2, this.scale === 'viet' ? 0.01 : 0.09);
-      this.tone('triangle', f * 1.002, t, length * 0.7, note.volume * 0.05, 0.05);
-    } else if (this.scale === 'viet') {
-      // Zither-like: sharp pluck that settles onto the note.
-      this.tone('triangle', f, t, Math.max(1.1, length), note.volume * 0.2, 0.004, 1.025);
-      this.tone('sine', f * 2, t, 0.5, note.volume * 0.07, 0.003, 1.02);
-    } else {
-      this.tone('sine', f, t, Math.max(0.9, length), note.volume * 0.2, 0.012);
-      this.tone('sine', f * 3, t, 0.22, note.volume * 0.03, 0.004);
-    }
-  }
-
-  private outdoors(at: number, length: number): void {
-    if (this.time === 'night') {
-      for (let t = at; t < at + length; t += 0.9 + Math.random() * 0.5) for (let i = 0; i < 4; i++) this.tone('sine', 4300 + Math.random() * 80, t + i * 0.055, 0.045, 0.0035, 0.012);
-    } else if (this.time === 'day' && Math.random() < 0.3) {
-      const t = at + Math.random() * length;
-      const f = 2300 + Math.random() * 900;
-      for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) this.tone('sine', f + i * 90, t + i * 0.15, 0.11, 0.007, 0.02, 1.22);
-    }
-  }
-
-  /** One enveloped oscillator; `bend` is the starting pitch relative to `f`. */
-  private tone(type: OscillatorType, f: number, at: number, length: number, volume: number, attack: number, bend = 1): void {
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f * bend, at);
-    if (bend !== 1) o.frequency.exponentialRampToValueAtTime(f, at + Math.min(0.09, length));
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(volume, at + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(attack + 0.02, length));
+    let near = -1;
+    for (const p of this.piano.keys()) if (near < 0 || Math.abs(p - note.pitch) < Math.abs(near - note.pitch)) near = p;
+    const buffer = this.piano.get(near);
+    if (!buffer) return;
     if (!this.run) (this.run = this.ctx.createGain()).connect(this.out);
-    o.connect(g).connect(this.run);
-    o.start(at);
-    o.stop(at + Math.max(attack + 0.02, length) + 0.02);
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = hz(note.pitch) / hz(near);
+    // The left hand touches down a hair after the tune, as a pianist's does.
+    const t = at + (note.voice === 'left' ? 0.012 : 0);
+    g.gain.setValueAtTime(note.volume, t);
+    g.gain.setTargetAtTime(0, t + length, 0.22); // the dampers fall
+    src.connect(g).connect(this.run);
+    src.start(t);
+    src.stop(t + length + 1.2);
   }
 }

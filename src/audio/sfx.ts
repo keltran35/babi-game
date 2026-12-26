@@ -1,8 +1,7 @@
 import type { BrushId } from '../core/brush';
 import type { ItemDef } from '../core/items';
-import type { Scale } from '../core/melody';
 import type { TimeOfDay } from '../core/save';
-import { Music } from './music';
+import { Music, loadPiano } from './music';
 
 /** What a thing sounds like when it is put down. */
 export type Stuff = 'wood' | 'soft' | 'metal' | 'ceramic' | 'paper' | 'leaf';
@@ -29,11 +28,13 @@ export class Sfx {
   private noise: AudioBuffer | null = null;
   private rub: { gain: GainNode; filter: BiquadFilterNode } | null = null;
   private music: Music | null = null;
+  private loading = false;
+  private hidden = false;
   private quiet = false;
   private tune = true;
   private at: TimeOfDay = 'day';
 
-  constructor(private readonly seed: number, private readonly scale: Scale) {}
+  constructor(private readonly seed: number, private readonly folk: boolean) {}
 
   get muted(): boolean {
     return this.quiet;
@@ -51,7 +52,7 @@ export class Sfx {
   set musicOn(v: boolean) {
     this.tune = v;
     this.level(this.bus?.music, v ? 1 : 0);
-    if (v) this.music?.start();
+    if (v) this.playMusic();
     else this.music?.stop();
   }
 
@@ -60,17 +61,21 @@ export class Sfx {
     if (this.music) this.music.time = t;
   }
 
+  /** Opening the audio device takes a while, so it is done before the first touch needs it. Silent until unlock(). */
+  prepare(): void {
+    if (!this.ctx && typeof AudioContext !== 'undefined') this.build((this.ctx = new AudioContext()));
+  }
+
   unlock(): void {
-    if (!this.ctx) {
-      if (typeof AudioContext === 'undefined') return;
-      this.build((this.ctx = new AudioContext()));
-    }
+    this.prepare();
+    if (!this.ctx) return;
     // iPadOS reports "interrupted" after a call or app switch, not only "suspended".
     if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   /** Browsers stop our frame loop in the background, so sound must be paused explicitly. */
   setHidden(hidden: boolean): void {
+    this.hidden = hidden;
     if (!this.ctx || !this.rub) return;
     if (hidden) {
       this.rub.gain.gain.cancelScheduledValues(0);
@@ -79,7 +84,7 @@ export class Sfx {
       void this.ctx.suspend().catch(() => {});
     } else {
       this.unlock();
-      if (this.tune) this.music?.start();
+      this.playMusic();
     }
   }
 
@@ -106,7 +111,7 @@ export class Sfx {
 
   /** A wish came true. */
   heart(): void {
-    [659.25, 880, 1108.73, 1318.5].forEach((f, i) => this.note(f, i * 0.07, 0.45, 0.1));
+    [659.25, 880, 1046.5, 1318.5].forEach((f, i) => this.note(f, i * 0.07, 0.45, 0.1));
   }
 
   tap(): void {
@@ -174,7 +179,7 @@ export class Sfx {
     const master = ctx.createDynamicsCompressor();
     master.threshold.value = -14;
     master.connect(ctx.destination);
-    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
@@ -184,7 +189,6 @@ export class Sfx {
     music.gain.value = this.tune ? 1 : 0;
     sfx.connect(master);
     music.connect(master);
-    addEcho(ctx, music, master);
     this.bus = { sfx, music };
 
     const src = ctx.createBufferSource();
@@ -198,9 +202,21 @@ export class Sfx {
     src.start();
     this.rub = { gain, filter };
 
-    this.music = new Music(ctx, music, this.seed, this.scale);
-    this.music.time = this.at;
-    if (this.tune) this.music.start();
+    this.playMusic();
+  }
+
+  /** Fetches the piano the first time music is wanted. Without it the game is quiet, not broken. */
+  private playMusic(): void {
+    if (!this.ctx || !this.bus || !this.tune || this.hidden) return;
+    if (this.music) return this.music.start();
+    if (this.loading) return;
+    this.loading = true;
+    const { ctx, bus } = this;
+    loadPiano(ctx).then((piano) => {
+      this.music = new Music(ctx, bus.music, piano, this.seed, this.folk);
+      this.music.time = this.at;
+      this.playMusic();
+    }).catch(() => {}).finally(() => (this.loading = false));
   }
 
   private level(node: GainNode | undefined, v: number): void {
@@ -220,7 +236,7 @@ export class Sfx {
     g.gain.setValueAtTime(volume, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
     src.connect(f).connect(g).connect(this.bus.sfx);
-    src.start(t, Math.random());
+    src.start(t, Math.random() * 0.8);
     src.stop(t + length);
   }
 
@@ -238,18 +254,4 @@ export class Sfx {
     o.start(t);
     o.stop(t + length);
   }
-}
-
-/** Adds a soft reverb, made from decaying noise, between two nodes. */
-export function addEcho(ctx: BaseAudioContext, from: AudioNode, to: AudioNode): void {
-  const buffer = ctx.createBuffer(2, Math.round(ctx.sampleRate * 1.8), ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const d = buffer.getChannelData(c);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
-  }
-  const echo = ctx.createConvolver();
-  echo.buffer = buffer;
-  const wet = ctx.createGain();
-  wet.gain.value = 0.35;
-  from.connect(echo).connect(wet).connect(to);
 }

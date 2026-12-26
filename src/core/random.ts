@@ -14,19 +14,25 @@ export function mulberry32(seed: number): () => number {
 export function tileNoise(size: number, seed: number, baseCells = 4, octaves = 5): Float32Array {
   const rnd = mulberry32(seed);
   const out = new Float32Array(size * size);
+  const low = new Int32Array(size);
+  const part = new Float64Array(size);
   let amp = 1;
   let total = 0;
   for (let o = 0, cells = baseCells; o < octaves; o++, cells *= 2) {
     const grid = Float32Array.from({ length: cells * cells }, rnd);
+    // Rows and columns fall on the same cells.
+    for (let i = 0; i < size; i++) {
+      const at = (i / size) * cells;
+      low[i] = Math.floor(at);
+      part[i] = smooth(at - low[i]!);
+    }
     for (let y = 0; y < size; y++) {
-      const gy = (y / size) * cells;
-      const y0 = Math.floor(gy);
-      const ty = smooth(gy - y0);
+      const y0 = low[y]!;
+      const ty = part[y]!;
       const y1 = (y0 + 1) % cells;
       for (let x = 0; x < size; x++) {
-        const gx = (x / size) * cells;
-        const x0 = Math.floor(gx);
-        const tx = smooth(gx - x0);
+        const x0 = low[x]!;
+        const tx = part[x]!;
         const x1 = (x0 + 1) % cells;
         const a = grid[y0 * cells + x0]! * (1 - tx) + grid[y0 * cells + x1]! * tx;
         const b = grid[y1 * cells + x0]! * (1 - tx) + grid[y1 * cells + x1]! * tx;

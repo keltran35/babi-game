@@ -97,6 +97,7 @@ test('music and sound switch off separately and stay off', async ({ page }) => {
     return { muted: sfx.muted, music: sfx.musicOn };
   });
   expect(await audio()).toEqual({ muted: false, music: true });
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { __game: { sfx: { music: object | null } } }).__game.sfx.music)).toBe(true); // the piano arrived
   await page.getByRole('button', { name: 'Cài đặt' }).click();
   await page.getByRole('button', { name: 'Nhạc' }).click();
   expect(await audio()).toEqual({ muted: false, music: false });
