@@ -1,0 +1,105 @@
+import { SurfaceMask, type Rgb } from './surfaceMask';
+
+export type Vec3 = readonly [number, number, number];
+export type SurfaceKind = 'wall' | 'floor' | 'glass';
+
+export interface LevelDef {
+  id: string;
+  seed: number;
+  room: { width: number; depth: number; height: number };
+  wallColor: string;
+  windows: { wall: string; x: number; y: number; w: number; h: number }[];
+}
+
+/** A flat rectangle in the world: `origin` is its u=0,v=0 corner and u × v = normal. */
+export interface Surface {
+  id: string;
+  kind: SurfaceKind;
+  /** The wall that carries this surface; hidden together with it. */
+  parent: string;
+  origin: Vec3;
+  u: Vec3;
+  v: Vec3;
+  normal: Vec3;
+  width: number;
+  height: number;
+  mask: SurfaceMask;
+  /** Colour of the fresh paint layer. */
+  paint: Rgb | null;
+  cleanDone: boolean;
+  paintDone: boolean;
+}
+
+export interface SurfaceHit {
+  surface: Surface;
+  x: number;
+  y: number;
+  distance: number;
+}
+
+export const GLASS_OFFSET = 0.05;
+
+export function hexToRgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function buildSurfaces(level: LevelDef): Surface[] {
+  const { width: W, depth: D, height: H } = level.room;
+  const up: Vec3 = [0, 1, 0];
+  const make = (
+    id: string, kind: SurfaceKind, parent: string, origin: Vec3, u: Vec3, v: Vec3, normal: Vec3,
+    width: number, height: number, color: Rgb,
+  ): Surface => ({
+    id, kind, parent, origin, u, v, normal, width, height,
+    mask: new SurfaceMask(width, height, color),
+    paint: null, cleanDone: false, paintDone: false,
+  });
+  const wall = hexToRgb(level.wallColor);
+  const white: Rgb = [255, 255, 255];
+  const surfaces = [
+    make('floor', 'floor', 'floor', [-W / 2, 0, D / 2], [1, 0, 0], [0, 0, -1], up, W, D, white),
+    make('north', 'wall', 'north', [-W / 2, 0, -D / 2], [1, 0, 0], up, [0, 0, 1], W, H, wall),
+    make('south', 'wall', 'south', [W / 2, 0, D / 2], [-1, 0, 0], up, [0, 0, -1], W, H, wall),
+    make('west', 'wall', 'west', [-W / 2, 0, D / 2], [0, 0, -1], up, [1, 0, 0], D, H, wall),
+    make('east', 'wall', 'east', [W / 2, 0, -D / 2], [0, 0, 1], up, [-1, 0, 0], D, H, wall),
+  ];
+  level.windows.forEach((w, i) => {
+    const host = surfaces.find((s) => s.id === w.wall && s.kind === 'wall');
+    if (!host) throw new Error(`Level ${level.id}: window ${i} is on unknown wall "${w.wall}"`);
+    if (w.x < 0 || w.y < 0 || w.x + w.w > host.width || w.y + w.h > host.height)
+      throw new Error(`Level ${level.id}: window ${i} does not fit on wall "${w.wall}"`);
+    host.mask.exclude(w.x, w.y, w.w, w.h);
+    const at = (k: 0 | 1 | 2) =>
+      host.origin[k] + host.u[k] * w.x + host.v[k] * w.y + host.normal[k] * GLASS_OFFSET;
+    surfaces.push(
+      make(`glass${i}`, 'glass', host.id, [at(0), at(1), at(2)], host.u, host.v, host.normal, w.w, w.h, white),
+    );
+  });
+  surfaces.forEach((s, i) => s.mask.fillDirt(level.seed + i * 101, s.kind === 'glass' ? 0.8 : 0.95));
+  return surfaces;
+}
+
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Where a ray meets the surface's plane, unbounded, so a locked stroke can slide off the edge. */
+export function hitPlane(s: Surface, from: Vec3, dir: Vec3): SurfaceHit | null {
+  const facing = dot(dir, s.normal);
+  if (facing > -1e-4) return null; // seen from behind, or edge-on
+  const rel: Vec3 = [s.origin[0] - from[0], s.origin[1] - from[1], s.origin[2] - from[2]];
+  const distance = dot(rel, s.normal) / facing;
+  if (distance <= 0) return null;
+  const p: Vec3 = [dir[0] * distance - rel[0], dir[1] * distance - rel[1], dir[2] * distance - rel[2]];
+  return { surface: s, x: dot(p, s.u), y: dot(p, s.v), distance };
+}
+
+/** Nearest front-facing surface under the ray. Walls hidden from the camera face away, so they never match. */
+export function pickSurface(surfaces: readonly Surface[], from: Vec3, dir: Vec3): SurfaceHit | null {
+  let best: SurfaceHit | null = null;
+  for (const s of surfaces) {
+    const hit = hitPlane(s, from, dir);
+    if (!hit || hit.x < 0 || hit.y < 0 || hit.x > s.width || hit.y > s.height) continue;
+    if (!best || hit.distance < best.distance) best = hit;
+  }
+  return best;
+}

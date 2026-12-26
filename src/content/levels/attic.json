@@ -1,0 +1,7 @@
+{
+  "id": "attic",
+  "seed": 1975,
+  "room": { "width": 5, "depth": 4, "height": 2.8 },
+  "wallColor": "#d9cdb4",
+  "windows": [{ "wall": "north", "x": 1.7, "y": 0.95, "w": 1.6, "h": 1.3 }]
+}

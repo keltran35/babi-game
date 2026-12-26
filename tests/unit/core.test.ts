@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import level from '../../src/content/levels/attic.json';
+import { Channel, MASK_SIZE, SurfaceMask, type Stamp } from '../../src/core/surfaceMask';
+import { StrokePath, brushShape, pressureCurve, DEFAULT_TUNING } from '../../src/core/brush';
+import { buildSurfaces, hitPlane, pickSurface } from '../../src/core/room';
+
+const stamp = (over: Partial<Stamp> = {}): Stamp => ({
+  x: 1, y: 1, rx: 0.3, ry: 0.3, angle: 0, strength: 1, softness: 0, ...over,
+});
+const paintAt = (m: SurfaceMask, x: number, y: number) =>
+  m.data[(Math.floor((y / m.height) * MASK_SIZE) * MASK_SIZE + Math.floor((x / m.width) * MASK_SIZE)) * 4 + 1]!;
+
+describe('SurfaceMask', () => {
+  it('paints under the brush only, at the right scale on a non-square wall', () => {
+    const m = new SurfaceMask(4, 2, [0, 0, 0]);
+    m.stamp(Channel.Paint, stamp());
+    expect(paintAt(m, 1, 1)).toBe(255);
+    expect(paintAt(m, 1.28, 1)).toBe(255);
+    expect(paintAt(m, 1.35, 1)).toBe(0);
+    expect(paintAt(m, 1, 1.35)).toBe(0);
+  });
+
+  it('survives stamps hanging off or beyond the edge', () => {
+    const m = new SurfaceMask(4, 2, [0, 0, 0]);
+    expect(m.stamp(Channel.Paint, stamp({ x: 0, y: 0 }))).toBeGreaterThan(0);
+    expect(m.stamp(Channel.Paint, stamp({ x: -9, y: 40 }))).toBe(0);
+    expect(m.data.length).toBe(MASK_SIZE * MASK_SIZE * 4);
+  });
+
+  it('starts at 0% clean, reaches 100% and ignores excluded area', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.exclude(0, 0, 1, 2);
+    m.fillDirt(3, 0.95);
+    expect(m.cleanProgress()).toBe(0);
+    m.stamp(Channel.Dirt, stamp({ x: 1.5, y: 1, rx: 3, ry: 3 }));
+    expect(m.cleanProgress()).toBe(1);
+    expect(paintAt(m, 0.5, 1)).toBe(0);
+  });
+
+  it('auto-finishes the remainder', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.fillDirt(3, 0.95);
+    let guard = 0;
+    while (!m.settle(Channel.Dirt, 20)) expect(++guard).toBeLessThan(20);
+    expect(m.cleanProgress()).toBe(1);
+  });
+
+  it('keeps the old colour under a new coat', () => {
+    const m = new SurfaceMask(2, 2, [10, 10, 10]);
+    m.stamp(Channel.Paint, stamp({ x: 0.5 }));
+    m.bakePaint([200, 100, 50]);
+    expect(m.paintProgress()).toBe(0);
+    const o = (128 * MASK_SIZE + 64) * 4;
+    expect([...m.base.slice(o, o + 3)]).toEqual([200, 100, 50]);
+    expect([...m.base.slice(o + 128 * 4, o + 128 * 4 + 3)]).toEqual([10, 10, 10]);
+  });
+
+  it('dries, then stops asking for uploads', () => {
+    const m = new SurfaceMask(2, 2, [0, 0, 0]);
+    m.stamp(Channel.Paint, stamp());
+    for (let i = 0; i < 60; i++) m.dry(5);
+    const v = m.dataVersion;
+    m.dry(5);
+    expect(m.dataVersion).toBe(v);
+  });
+});
+
+describe('brush', () => {
+  it('leaves no gap when the pen jumps across the wall', () => {
+    const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
+    const path = new StrokePath(wall, Channel.Paint);
+    const shape = { rx: 0.2, ry: 0.08, strength: 0.5 };
+    path.begin(0.5, 1, shape, Math.PI / 2, 0.3);
+    path.moveTo(4.5, 1, shape, Math.PI / 2, 0.3);
+    for (let x = 0.5; x < 4.5; x += 0.05) expect(paintAt(wall.mask, x, 1)).toBeGreaterThan(170);
+  });
+
+  it('gives the same coverage whether a line arrives in one event or many', () => {
+    const run = (steps: number) => {
+      const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
+      const path = new StrokePath(wall, Channel.Paint);
+      const shape = { rx: 0.2, ry: 0.08, strength: 0.1 };
+      path.begin(0.5, 1, shape, 0, 0.3);
+      for (let i = 1; i <= steps; i++) path.moveTo(0.5 + (3 * i) / steps, 1, shape, 0, 0.3);
+      return wall.mask.data.reduce((n, v, i) => (i % 4 === 1 ? n + v : n), 0);
+    };
+    expect(run(200) / run(1)).toBeCloseTo(1, 1);
+  });
+
+  it('pressure and lean grow the brush; pens without pressure get a neutral value', () => {
+    const t = DEFAULT_TUNING.clean;
+    const light = brushShape('clean', t, pressureCurve(0.1, 0.6, true), Math.PI / 2);
+    const hard = brushShape('clean', t, pressureCurve(0.9, 0.6, true), Math.PI / 2);
+    expect(hard.rx).toBeGreaterThan(light.rx);
+    expect(hard.strength).toBeGreaterThan(light.strength);
+    expect(brushShape('clean', t, 0.6, 0.5).rx).toBeGreaterThan(brushShape('clean', t, 0.6, 1.5).rx);
+    expect(pressureCurve(0, 0.6, false)).toBe(0.6);
+  });
+});
+
+describe('room', () => {
+  const surfaces = buildSurfaces(level);
+  const get = (id: string) => surfaces.find((s) => s.id === id)!;
+
+  it('every surface has u × v = normal and faces the room centre', () => {
+    for (const { u, v, normal: n, origin: o } of surfaces) {
+      expect([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map((x) => x + 0)).toEqual([...n].map((x) => x + 0));
+      expect((0 - o[0]) * n[0] + (1 - o[1]) * n[1] + (0 - o[2]) * n[2]).toBeGreaterThan(0);
+    }
+  });
+
+  it('picks glass in front of its wall, and never a wall seen from behind', () => {
+    expect(pickSurface(surfaces, [0, 1.6, 8], [0, 0, -1])?.surface.id).toBe('glass0');
+    expect(pickSurface(surfaces, [2, 0.5, 8], [0, 0, -1])?.surface.id).toBe('north');
+  });
+
+  it('a locked stroke may slide past the edge', () => {
+    expect(hitPlane(get('north'), [9, 1, 8], [0, 0, -1])!.x).toBeCloseTo(11.5);
+  });
+
+  it('rejects a window that does not fit', () => {
+    expect(() => buildSurfaces({ ...level, windows: [{ wall: 'north', x: 4.5, y: 1, w: 2, h: 1 }] })).toThrow(/does not fit/);
+  });
+});
