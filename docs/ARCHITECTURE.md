@@ -15,6 +15,16 @@ Pointer Events → input/pointerSource → input/router → tools/strokeTool →
 - `RoomItems` giữ rác, thùng và đồ đạc. Đồ nhỏ lưu vị trí theo món đỡ nó, nên dời bàn thì quạt trên bàn đi theo. Đồ đang cầm nằm luôn trong state; thả sai chỗ thì khôi phục bản chụp trước đó.
 - `History`: mỗi mục là một hàm `swap` đổi state hiện tại với state đã giữ, dùng chung cho undo và redo. Tối đa 30 bước, khoảng 10 MB.
 
+## Thêm nội dung
+
+- **Phòng:** một file `src/content/levels/*.json`, rồi thêm vào `levels/index.ts`.
+- **Đồ:** một dòng trong `catalog.json` và một mô hình trong `render/models.ts`. `tops` là độ cao các mặt để được đồ; nhiều hơn một mặt là kệ mở phía trước.
+- **Mẫu sàn:** thêm vào **cuối** `FLOORS` trong `render/floors.ts`, vì save lưu theo số thứ tự.
+- `tests/unit/content.test.ts` kiểm tra mọi món có mô hình đúng kích thước và mọi phòng xếp được hết đồ.
+- Chỉ thêm vào cuối danh sách trong `boxes`: save nhận diện món đồ theo vị trí trong thùng.
+
+Mỗi phòng là một lần tải trang (`?room=id`), nên bộ nhớ GPU luôn sạch khi đổi phòng. Sàn dùng lớp `base` của mask để lưu số thứ tự mẫu sàn, vẽ từ một texture array.
+
 ## Save
 
 IndexedDB `babi`: `meta` (đồ đạc, bước) và `surfaces` (mỗi bề mặt một bản ghi). Mỗi lần lưu là một transaction, chỉ ghi bề mặt đã đổi. Đổi cấu trúc thì tăng `SCHEMA_VERSION` và thêm hàm vào `migrations` trong `core/save.ts`. Save hỏng hoặc từ bản mới hơn không bao giờ bị tự ghi đè. File `.babi` là cùng dữ liệu, nén gzip.

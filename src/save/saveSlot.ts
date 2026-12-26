@@ -9,6 +9,11 @@ export interface SaveSource {
   surface(id: string): SurfaceSave;
 }
 
+export interface RoomSummary {
+  progress: number;
+  thumb: string | null;
+}
+
 /** Autosave for one level. Writes only the surfaces that changed, in one transaction with the rest. */
 export class SaveSlot {
   private readonly dirty = new Set<string>();
@@ -43,6 +48,15 @@ export class SaveSlot {
       terminated: () => (this.db = null),
     });
     return this.db;
+  }
+
+  /** Progress of every room, for the menu. Empty when storage is unavailable. */
+  static async summaries(): Promise<Map<string, RoomSummary>> {
+    const slot = await SaveSlot.open('');
+    const metas = (await slot.db!.getAll('meta')) as Partial<MetaSave>[];
+    slot.db!.close();
+    // Rooms saved by an older version have no numbers yet.
+    return new Map(metas.map((m) => [String(m.levelId), { progress: m.progress ?? (m.delivered ? 0.7 : 0.1), thumb: m.thumb ?? null }]));
   }
 
   /** Returns null when there is no save. Throws SaveError when there is one that cannot be used. */

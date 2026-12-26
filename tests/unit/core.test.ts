@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import level from '../../src/content/levels/attic.json';
+import { LEVELS } from '../../src/content/levels';
 import { Channel, MASK_SIZE, SurfaceMask, type Stamp } from '../../src/core/surfaceMask';
 import { StrokePath, brushShape, pressureCurve, DEFAULT_TUNING } from '../../src/core/brush';
 import { buildSurfaces, hitPlane, pickSurface } from '../../src/core/room';
 
+const level = LEVELS[0]!;
 const stamp = (over: Partial<Stamp> = {}): Stamp => ({
   x: 1, y: 1, rx: 0.3, ry: 0.3, angle: 0, strength: 1, softness: 0, ...over,
 });
@@ -131,6 +132,6 @@ describe('room', () => {
   });
 
   it('rejects a window that does not fit', () => {
-    expect(() => buildSurfaces({ ...level, windows: [{ wall: 'north', x: 4.5, y: 1, w: 2, h: 1 }] })).toThrow(/does not fit/);
+    expect(() => buildSurfaces({ ...level, windows: [{ wall: 'north', x: 4.5, y: 1, w: 2, h: 1, cols: 1, rows: 1 }] })).toThrow(/does not fit/);
   });
 });

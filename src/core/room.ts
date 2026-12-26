@@ -5,10 +5,26 @@ export type SurfaceKind = 'wall' | 'floor' | 'glass';
 
 export interface LevelDef {
   id: string;
+  name: string;
+  style: string;
+  blurb: string;
   seed: number;
   room: { width: number; depth: number; height: number };
   wallColor: string;
-  windows: { wall: string; x: number; y: number; w: number; h: number }[];
+  wall: 'plaster' | 'brick';
+  skirting: string;
+  frame: string;
+  slab: string;
+  pipes?: boolean;
+  windows: { wall: string; x: number; y: number; w: number; h: number; cols: number; rows: number }[];
+  /** Floor pattern the room starts with, and the ones on offer (indices into render/floors). */
+  floor: number;
+  floors: number[];
+  /** New floors are part of the job here; otherwise they are optional. */
+  mustLayFloor: boolean;
+  /** Suggested wall colours. */
+  paints: string[];
+  look: { background: string; sun: string; sunPower: number; ground: string };
   /** Pieces of litter, scattered from the seed. */
   trash: number;
   bag: { x: number; y: number };
@@ -31,6 +47,7 @@ export interface Surface {
   /** Colour of the fresh paint layer. */
   paint: Rgb | null;
   cleanDone: boolean;
+  /** Walls: painted. Floor: newly laid. */
   paintDone: boolean;
 }
 
@@ -62,7 +79,7 @@ export function buildSurfaces(level: LevelDef): Surface[] {
   const wall = hexToRgb(level.wallColor);
   const white: Rgb = [255, 255, 255];
   const surfaces = [
-    make('floor', 'floor', 'floor', [-W / 2, 0, D / 2], [1, 0, 0], [0, 0, -1], up, W, D, white),
+    make('floor', 'floor', 'floor', [-W / 2, 0, D / 2], [1, 0, 0], [0, 0, -1], up, W, D, [level.floor, 0, 0]),
     make('north', 'wall', 'north', [-W / 2, 0, -D / 2], [1, 0, 0], up, [0, 0, 1], W, H, wall),
     make('south', 'wall', 'south', [W / 2, 0, D / 2], [-1, 0, 0], up, [0, 0, -1], W, H, wall),
     make('west', 'wall', 'west', [-W / 2, 0, D / 2], [0, 0, -1], up, [1, 0, 0], D, H, wall),

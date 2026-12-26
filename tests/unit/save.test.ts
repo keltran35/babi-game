@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import level from '../../src/content/levels/attic.json';
+import { LEVELS } from '../../src/content/levels';
 import { History } from '../../src/core/history';
 import { SCHEMA_VERSION, SaveError, captureSurface, readSave, restoreSurface, type SaveData } from '../../src/core/save';
 import { buildSurfaces } from '../../src/core/room';
 import { Channel } from '../../src/core/surfaceMask';
+import catalog from '../../src/content/catalog.json';
+import { RoomItems, type ItemDef } from '../../src/core/items';
 import { packSave, unpackSave } from '../../src/save/saveFile';
 
+const level = LEVELS[0]!;
 const make = (): SaveData => {
   const wall = buildSurfaces(level).find((s) => s.id === 'south')!;
   wall.mask.stamp(Channel.Dirt, { x: 1, y: 1, rx: 0.5, ry: 0.5, angle: 0, strength: 1, softness: 0 });
   wall.paint = [10, 20, 30];
   return {
-    meta: { schemaVersion: SCHEMA_VERSION, levelId: 'attic', savedAt: 1, delivered: false, items: { trash: [1], placed: [] } },
+    meta: { schemaVersion: SCHEMA_VERSION, levelId: 'attic', savedAt: 1, delivered: false, progress: 0, thumb: null, items: { trash: [1], placed: [], stored: [] } },
     surfaces: { south: captureSurface(wall) },
   };
 };
@@ -33,6 +36,26 @@ describe('save', () => {
     expect(wall.mask.cleanProgress()).toBe(1);
   });
 
+  it('upgrades version 1: floor pattern, shelf boards', () => {
+    const v2 = make();
+    const floor = captureSurface(buildSurfaces(level).find((x) => x.id === 'floor')!);
+    floor.base.fill(255);
+    const old = {
+      surfaces: { ...v2.surfaces, floor },
+      meta: {
+        schemaVersion: 1, levelId: 'attic', savedAt: 1, delivered: true,
+        items: { trash: [], placed: [{ uid: 'b:0', item: 'shelf', on: 'floor', x: 1, y: 1, rot: 0 }, { uid: 'c:0', item: 'fan', on: 'b:0', x: 0, y: 0, rot: 0 }] },
+      },
+    };
+    const data = readSave(old);
+    expect(data.meta.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(data.meta.items.placed.map((p) => p.level)).toEqual([0, 4]);
+    expect(data.surfaces.floor!.base.every((b) => b === 0)).toBe(true);
+    const items = new RoomItems(level, buildSurfaces(level), catalog as ItemDef[]);
+    items.restore(data.meta.items);
+    expect(items.placed).toHaveLength(2);
+  });
+
   it('refuses newer and damaged saves', () => {
     const reason = (raw: unknown) => {
       try {
@@ -46,7 +69,7 @@ describe('save', () => {
     expect(reason({ ...ok, meta: { ...ok.meta, schemaVersion: SCHEMA_VERSION + 1 } })).toBe('newer');
     expect(reason(null)).toBe('damaged');
     expect(reason({ ...ok, surfaces: { south: { ...ok.surfaces.south, mask: new Uint8Array(3) } } })).toBe('damaged');
-    expect(reason({ ...ok, meta: { ...ok.meta, items: { trash: [], placed: [null] } } })).toBe('damaged');
+    expect(reason({ ...ok, meta: { ...ok.meta, items: { trash: [], placed: [null], stored: [] } } })).toBe('damaged');
   });
 });
 

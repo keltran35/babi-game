@@ -70,6 +70,13 @@ export class Sfx {
     this.note(165, 0.03, 0.1, 0.1);
   }
 
+  /** A floor square clicks into place. */
+  click(): void {
+    if (!this.ctx || this.muted) return;
+    this.note(520 + Math.random() * 90, 0, 0.05, 0.1);
+    this.note(180, 0.01, 0.08, 0.14);
+  }
+
   refuse(): void {
     if (!this.ctx || this.muted) return;
     this.note(220, 0, 0.12, 0.08);

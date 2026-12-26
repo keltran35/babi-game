@@ -3,7 +3,6 @@ import { Channel } from '../core/surfaceMask';
 import { hexToRgb, type Surface, type SurfaceHit } from '../core/room';
 import type { Aimer } from './aimer';
 import type { PointerSample } from '../input/router';
-import { PAINTS } from '../content/palette';
 
 export type BrushId = 'clean' | 'paint';
 export type Refusal = 'floor-paint' | 'glass-paint' | 'dirty' | 'littered';
@@ -22,7 +21,7 @@ export interface BrushPose {
 /** Cleaning and painting: maps pen samples to brush stamps on the surface where the stroke began. */
 export class StrokeTool {
   tool: BrushId = 'clean';
-  color: string = PAINTS[0].hex;
+  color = '#ffffff';
   followPen = true;
   readonly tuning: Record<BrushId, BrushTuning> = structuredClone(DEFAULT_TUNING);
   pose: BrushPose | null = null;

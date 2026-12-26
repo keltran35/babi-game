@@ -5,7 +5,6 @@ import { DEFAULT_TUNING, type BrushTuning } from '../core/brush';
 export function mountDebugPanel(root: HTMLElement, game: Game): void {
   const box = document.createElement('details');
   box.className = 'debug';
-  box.open = true;
   box.innerHTML = '<summary>Tinh chỉnh</summary><pre></pre>';
   root.append(box);
   const out = box.querySelector('pre')!;

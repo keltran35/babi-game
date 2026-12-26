@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MASK_SIZE } from '../core/surfaceMask';
 import type { Surface } from '../core/room';
+import { FLOORS } from './floors';
 
 const PARS = /* glsl */ `
 uniform sampler2D uMask;
@@ -12,6 +13,10 @@ uniform float uShine;
 uniform float uHint;
 uniform float uHintPaint;
 uniform float uGlass;
+#ifdef FLOOR
+uniform sampler2DArray uFloors;
+uniform float uScale[FLOOR];
+#endif
 varying vec2 vSurf;
 float gWet;
 `;
@@ -22,7 +27,26 @@ vec2 metres = vSurf * uSize;
 float grain = texture2D(uGrain, metres * 0.55).r;
 float fine = texture2D(uGrain, metres * 2.3).r;
 float paintEdge = smoothstep(0.3, 0.65, m.g + (grain - 0.5) * 0.35 * (1.0 - m.g) * step(0.02, m.g));
+#ifdef FLOOR
+vec4 tileInfo = texture2D(uBase, vSurf);
+int layer = int(tileInfo.r * 255.0 + 0.5);
+float perMetre = uScale[layer];
+// Explicit gradients: the pattern changes abruptly between tiles, which would confuse mip selection.
+vec3 surf = textureGrad(uFloors, vec3(metres * perMetre, float(layer)), dFdx(metres) * perMetre, dFdy(metres) * perMetre).rgb;
+paintEdge = 0.0;
+#else
 vec3 surf = mix(texture2D(uBase, vSurf).rgb, uPaint, paintEdge);
+#endif
+#ifdef BRICK
+vec2 course = metres / vec2(0.26, 0.085);
+course.x += 0.5 * mod(floor(course.y), 2.0);
+vec2 cell = fract(course);
+vec2 edge = min(cell, 1.0 - cell) * vec2(0.26, 0.085);
+float blur = fwidth(metres.x) + fwidth(metres.y);
+float mortar = (1.0 - smoothstep(0.004, 0.012 + blur * 0.5, min(edge.x, edge.y))) * clamp(1.4 - blur * 18.0, 0.0, 1.0);
+float tone = fract(sin(dot(floor(course), vec2(12.9898, 78.233))) * 43758.5453);
+surf *= mix(1.0, 0.68, mortar) * (0.88 + 0.2 * tone);
+#endif
 gWet = m.b;
 surf *= 1.0 - 0.10 * gWet * paintEdge;
 float dirt = smoothstep(0.06, 0.95, m.r + (grain - 0.5) * 0.5 * smoothstep(0.0, 0.3, m.r));
@@ -33,7 +57,11 @@ diffuseColor.a = mix(1.0, 0.10 + dirt * 0.85, uGlass);
 `;
 
 const GLOW = /* glsl */ `
+#ifdef FLOOR
+float todo = mix(smoothstep(0.1, 0.3, m.r), 1.0 - tileInfo.g, uHintPaint);
+#else
 float todo = mix(smoothstep(0.1, 0.3, m.r), 1.0 - smoothstep(0.5, 0.7, m.g), uHintPaint);
+#endif
 totalEmissiveRadiance += vec3(1.0, 0.62, 0.15) * todo * uHint * 0.7;
 float band = abs((vSurf.x + vSurf.y) * 0.5 - uShine);
 totalEmissiveRadiance += vec3(1.0, 0.95, 0.8) * smoothstep(0.12, 0.0, band) * 0.55;
@@ -48,11 +76,13 @@ export class SurfaceView {
   private baseVersion = -1;
   private readonly uniforms;
 
-  constructor(readonly surface: Surface, grain: THREE.Texture, map: THREE.Texture | null) {
+  constructor(readonly surface: Surface, grain: THREE.Texture, floors: THREE.DataArrayTexture, brick: boolean) {
     const { mask, width, height } = surface;
     this.maskTex = dataTexture(mask.data);
     this.baseTex = dataTexture(mask.base);
-    this.baseTex.colorSpace = THREE.SRGBColorSpace;
+    const isFloor = surface.kind === 'floor';
+    if (isFloor) this.baseTex.minFilter = this.baseTex.magFilter = THREE.NearestFilter; // holds pattern numbers
+    else this.baseTex.colorSpace = THREE.SRGBColorSpace;
     this.uniforms = {
       uMask: { value: this.maskTex },
       uBase: { value: this.baseTex },
@@ -62,9 +92,12 @@ export class SurfaceView {
       uShine: { value: -1 },
       uHint: { value: 0 },
       uHintPaint: { value: 0 },
+      uFloors: { value: floors },
+      uScale: { value: FLOORS.map((f) => 1 / f.size) },
       uGlass: { value: surface.kind === 'glass' ? 1 : 0 },
     };
-    const material = new THREE.MeshStandardMaterial({ map, roughness: 0.85, transparent: surface.kind === 'glass' });
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.85, transparent: surface.kind === 'glass' });
+    material.defines = { ...material.defines, ...(isFloor && { FLOOR: FLOORS.length }), ...(brick && surface.kind === 'wall' && { BRICK: 1 }) };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader

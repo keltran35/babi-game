@@ -6,20 +6,24 @@ const clamp = THREE.MathUtils.clamp;
 export class CameraRig {
   private yaw = 0.62;
   private pitch = 0.62;
-  private dist = 14.5;
+  private dist: number;
   private tYaw = this.yaw;
   private tPitch = this.pitch;
-  private tDist = this.dist;
-  private readonly target = new THREE.Vector3(0, 0.95, 0);
+  private tDist: number;
+  private readonly far: number;
+  private readonly target: THREE.Vector3;
 
-  constructor(private readonly camera: THREE.PerspectiveCamera) {
+  constructor(private readonly camera: THREE.PerspectiveCamera, room: { width: number; depth: number; height: number }) {
+    this.dist = this.tDist = 14.5 * Math.max(Math.hypot(room.width, room.depth) / 6.4, room.height / 2.8);
+    this.far = this.dist * 1.25;
+    this.target = new THREE.Vector3(0, room.height * 0.34, 0);
     this.apply();
   }
 
   drag(dx: number, dy: number, zoom: number): void {
     this.tYaw -= dx * 0.0055;
     this.tPitch = clamp(this.tPitch + dy * 0.0045, 0.12, 1.35);
-    this.tDist = clamp(this.tDist / zoom, 4.5, 18);
+    this.tDist = clamp(this.tDist / zoom, 4, this.far);
   }
 
   /** Returns true while the camera is still moving. */

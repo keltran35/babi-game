@@ -44,6 +44,7 @@ export class SurfaceMask {
   private initiallyClean = 0;
   private clean = 0;
   private painted = 0;
+  private laid = 0;
 
   constructor(
     readonly width: number,
@@ -160,6 +161,35 @@ export class SurfaceMask {
     this.dataVersion++;
   }
 
+  /**
+   * Floors use `base` differently: R = pattern index, G = 255 once newly laid.
+   * Lays one rectangle (metres); returns how many texels changed.
+   */
+  lay(x: number, y: number, w: number, h: number, pattern: number): number {
+    const at = (v: number, size: number) => Math.min(MASK_SIZE, Math.max(0, Math.round((v / size) * MASK_SIZE)));
+    let changed = 0;
+    for (let j = at(y, this.height); j < at(y + h, this.height); j++)
+      for (let i = at(x, this.width); i < at(x + w, this.width); i++) {
+        const k = j * MASK_SIZE + i;
+        if (this.base[k * 4 + 1] === 255 && this.base[k * 4] === pattern) continue;
+        if (this.base[k * 4 + 1] !== 255) this.laid++;
+        this.base[k * 4] = pattern;
+        this.base[k * 4 + 1] = 255;
+        this.data[k * 4 + 2] = 255; // glints as it settles
+        changed++;
+      }
+    if (changed) {
+      this.wet = true;
+      this.dataVersion++;
+      this.baseVersion++;
+    }
+    return changed;
+  }
+
+  layProgress(): number {
+    return this.laid / N;
+  }
+
   /** Merges fresh paint of `color` into the base so a new colour can go on top. */
   bakePaint(color: Rgb): void {
     for (let k = 0; k < N; k++) {
@@ -222,8 +252,9 @@ export class SurfaceMask {
   }
 
   private recount(): void {
-    this.playable = this.clean = this.painted = 0;
+    this.playable = this.clean = this.painted = this.laid = 0;
     for (let k = 0; k < N; k++) {
+      if (this.base[k * 4 + 1] === 255) this.laid++;
       if (this.excluded[k]) continue;
       this.playable++;
       if (this.data[k * 4]! <= DIRT_DONE) this.clean++;

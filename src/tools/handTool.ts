@@ -129,6 +129,30 @@ export class HandTool {
     this.on.commit(before);
   }
 
+  /** Puts the selected item away. */
+  store(): void {
+    if (this.mode || !this.selected) return;
+    const before = this.items.snapshot();
+    this.items.store(this.selected);
+    this.select(null);
+    this.on.commit(before);
+  }
+
+  /** Brings a piece from the store room and selects it. */
+  fetch(item: string): void {
+    if (this.mode) return;
+    const before = this.items.snapshot();
+    const p = this.items.addExtra(item);
+    if (!p) {
+      this.on.noRoom();
+      return;
+    }
+    this.select(p.uid);
+    this.view.bounce(p.uid);
+    this.on.commit(before);
+    this.on.dropped(p.uid);
+  }
+
   canRotate(): boolean {
     const p = this.selected ? this.items.find(this.selected) : undefined;
     return p !== undefined && this.items.def(p).kind !== 'wall';
@@ -150,7 +174,7 @@ export class HandTool {
     if (m.box) {
       const next = this.items.packed(m.box)[0];
       if (!next) return;
-      held = { ...next, on: 'floor', x: 0, y: 0, rot: 0 };
+      held = { ...next, on: 'floor', x: 0, y: 0, rot: 0, level: 0 };
       this.on.unpacked(this.items.def(held).name);
     } else {
       held = this.items.find(m.uid!)!;
@@ -213,5 +237,5 @@ export class HandTool {
 }
 
 function changed(a: Placed | undefined, b: Placed): boolean {
-  return !a || a.on !== b.on || a.x !== b.x || a.y !== b.y || a.rot !== b.rot;
+  return !a || a.on !== b.on || a.x !== b.x || a.y !== b.y || a.rot !== b.rot || a.level !== b.level;
 }

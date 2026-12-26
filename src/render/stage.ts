@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { LevelDef } from '../core/room';
 
 const FOV = 30;
 const MIN_ASPECT = 1.25;
@@ -8,7 +9,7 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
-  private readonly sun = new THREE.DirectionalLight('#fff0dc', 2.7);
+  private readonly sun = new THREE.DirectionalLight();
   private needsFrame = true;
   private sizeDirty = true;
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -20,7 +21,8 @@ export class Stage {
   fps = 0;
   onFrame: (dt: number) => void = () => {};
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, level: Pick<LevelDef, 'room' | 'look'>) {
+    const { look, room } = level;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -28,7 +30,9 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-    this.scene.background = new THREE.Color('#f3e4cf');
+    this.scene.background = new THREE.Color(look.background);
+    this.sun.color.set(look.sun);
+    this.sun.intensity = look.sunPower;
 
     this.sun.position.set(3.5, 7, 4.5);
     this.sun.castShadow = true;
@@ -37,10 +41,11 @@ export class Stage {
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
     const c = this.sun.shadow.camera;
-    c.left = c.bottom = -5;
-    c.right = c.top = 5;
+    const reach = Math.hypot(room.width, room.depth) / 2 + 1.4;
+    c.left = c.bottom = -reach;
+    c.right = c.top = reach;
     c.far = 20;
-    this.scene.add(this.sun, new THREE.HemisphereLight('#ffffff', '#e2d3c4', 2.1));
+    this.scene.add(this.sun, new THREE.HemisphereLight('#ffffff', look.ground, 2.1));
 
     canvas.addEventListener('webglcontextrestored', () => this.invalidate(true));
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -51,6 +56,19 @@ export class Stage {
   invalidate(shadows = false): void {
     this.needsFrame = true;
     if (shadows) this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** A small JPEG of the current view, for the room menu. */
+  thumbnail(width = 360, height = 240): string {
+    const src = this.renderer.domElement;
+    this.renderer.render(this.scene, this.camera); // the buffer is only readable right after drawing
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const scale = Math.min(src.width / width, src.height / height);
+    const [w, h] = [width * scale, height * scale];
+    out.getContext('2d')!.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, width, height);
+    return out.toDataURL('image/jpeg', 0.8);
   }
 
   /** Resizing clears the canvas, so it waits for the next tick and is followed by a render at once. */

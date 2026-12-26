@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto('/?debug');
+  await page.goto('/?room=attic&debug');
   await page.waitForFunction(() => (window as unknown as W).__game?.stage.renderer.info.render.calls > 0);
 });
 test.afterEach(() => expect(errors).toEqual([]));
@@ -80,7 +80,7 @@ test('pen cleans then paints a wall; palm does not move the camera', async ({ pa
   expect((await state(page, 'west')).clean).toBe(0); // no spill onto the neighbour
 
   await page.getByRole('button', { name: 'Sơn', exact: true }).click();
-  await page.getByRole('button', { name: 'Xanh thiên thanh' }).click();
+  await page.getByRole('button', { name: 'Màu #86b5bf' }).click();
   await penStroke(page, 'north', zigzag(5, 1.4, 0.25));
   await page.waitForTimeout(1500);
   await page.screenshot({ path: info.outputPath('3-painting.png') });

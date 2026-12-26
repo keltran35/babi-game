@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import level from '../../src/content/levels/attic.json';
+import { LEVELS } from '../../src/content/levels';
 import catalog from '../../src/content/catalog.json';
 import { RoomItems, type ItemDef, type Placed } from '../../src/core/items';
 import { buildSurfaces } from '../../src/core/room';
 
+const level = LEVELS[0]!;
 const surfaces = buildSurfaces(level);
 let items: RoomItems;
-const at = (uid: string, item: string, x: number, y: number, rot = 0, on = 'floor'): Placed => ({ uid, item, on, x, y, rot });
+const at = (uid: string, item: string, x: number, y: number, rot = 0, on = 'floor'): Placed => ({ uid, item, on, x, y, rot, level: 0 });
 beforeEach(() => {
   items = new RoomItems(level, surfaces, catalog as ItemDef[]);
 });
@@ -29,10 +30,10 @@ describe('boxes', () => {
   it('appear on delivery, hand items out in order and fold when empty', () => {
     expect(items.openBoxes()).toEqual([]);
     items.delivered = true;
-    expect(items.openBoxes()).toHaveLength(3);
+    expect(items.openBoxes()).toHaveLength(level.boxes.length);
     expect(items.packed('a')[0]).toEqual({ uid: 'a:0', item: 'rug' });
     level.boxes[0]!.items.forEach((item, i) => items.put(at(`a:${i}`, item, 2, 2)));
-    expect(items.openBoxes().map((b) => b.id)).toEqual(['b', 'c']);
+    expect(items.openBoxes().map((b) => b.id)).toEqual(['b', 'c', 'd', 'e']);
   });
 });
 
@@ -95,7 +96,7 @@ describe('placement', () => {
 
   it('restore keeps valid entries and drops foreign or broken ones', () => {
     items.restore({
-      trash: [0, 999],
+      trash: [0, 999], stored: ['b:0', 'nope'],
       placed: [
         at('c:0', 'fan', 0, 0, 0, 'a:2'), at('a:2', 'desk', 2, 2), at('a:3', 'bed', 1, 1),
         at('zz', 'desk', 1, 1), at('a:1', 'bed', NaN, 1), at('c:1', 'thermos', 0, 0, 0, 'a:1'),
@@ -103,5 +104,47 @@ describe('placement', () => {
     });
     expect(items.trash.map((t) => t.id)).toEqual([0]);
     expect(items.placed.map((p) => p.uid).sort()).toEqual(['a:2', 'c:0']);
+    expect(items.snapshot().stored).toEqual(['b:0']);
+  });
+});
+
+describe('shelves', () => {
+  const shelf = at('b:0', 'shelf', 2.5, 3.8);
+  /** Looks from the camera's usual height at a point on the shelf's front. */
+  const lookAt = (x: number, h: number) => {
+    const from = [x - 2.5, 5, 6] as const;
+    const to = [x - 2.5, h, 2 - (3.8 - 0.16)] as const;
+    const d = to.map((v, i) => v - from[i]!) as [number, number, number];
+    const n = Math.hypot(...d);
+    return [from, d.map((v) => v / n) as unknown as [number, number, number]] as const;
+  };
+
+  it('books go on the board the pen points at and line up side by side', () => {
+    items.put(shelf);
+    const aim = (uid: string, item: string, h: number) => items.aim(at(uid, item, 0, 0), ...lookAt(2.5, h))!;
+    const first = aim('d:0', 'book1', 0.65);
+    expect([first.on, first.level]).toEqual(['b:0', 1]);
+    items.put(first);
+    const second = aim('d:1', 'book2', 0.65);
+    expect(items.fits(second)).toBe(true);
+    expect(Math.abs(second.x - first.x)).toBeLessThan(0.075); // snug, no wide gap
+    expect(aim('d:2', 'book3', 1).level).toBe(2);
+    expect(items.fits(aim('c:0', 'fan', 0.65))).toBe(false); // too tall for the board
+  });
+});
+
+describe('store room', () => {
+  it('adds extras up to a limit, and storing takes along what stands on top', () => {
+    items.put(at('a:2', 'desk', 2, 2));
+    items.put({ ...at('c:0', 'fan', 0, 0), on: 'a:2' });
+    items.store('a:2');
+    expect(items.placed).toEqual([]);
+    expect(items.packed('a').map((p) => p.item)).not.toContain('desk');
+    let n = 0;
+    while (items.addExtra('book1')) expect(++n).toBeLessThan(100);
+    expect(n).toBe(30);
+    const again = new RoomItems(level, surfaces, catalog as ItemDef[]);
+    again.restore(items.snapshot());
+    expect(again.placed).toHaveLength(30);
   });
 });

@@ -1,17 +1,22 @@
 import './ui/style.css';
-import level from './content/levels/attic.json';
+import { LEVELS } from './content/levels';
 import catalog from './content/catalog.json';
 import type { ItemDef } from './core/items';
+import type { LevelDef } from './core/room';
 import { SaveError, type SaveData } from './core/save';
 import { Game, STEP_TOOL, type Notice, type Step } from './game';
 import { Hud } from './ui/hud';
+import { Depot } from './ui/depot';
+import { showHome } from './ui/home';
 import { mountDebugPanel } from './ui/debugPanel';
 import { registerPwa } from './pwa/update';
 import { SaveSlot } from './save/saveSlot';
 import { offerFile, packSave, pickFile, unpackSave } from './save/saveFile';
 
 const NOTICES: Record<Notice, string> = {
-  'floor-paint': 'Sàn gạch bông đẹp rồi, chỉ cần lau thôi',
+  'floor-paint': 'Sàn thì dùng Lát sàn nhé',
+  'not-floor': 'Lát sàn chỉ dùng cho sàn thôi',
+  'floor-dirty': 'Lau sạch sàn trước đã',
   'glass-paint': 'Đừng sơn lên kính nhé',
   dirty: 'Lau sạch tường này trước đã',
   littered: 'Nhặt hết rác rồi hãy lau sàn',
@@ -23,11 +28,21 @@ const STEP_TEXT: Record<Step, string> = {
   trash: 'Nhặt rác bỏ vào bao: chạm hoặc quét qua',
   clean: 'Hết rác! Giờ lau tường, sàn và cửa sổ',
   paint: 'Sạch bong! Chọn màu rồi sơn các bức tường',
+  floor: 'Tường đẹp rồi! Chọn mẫu và lát sàn mới',
   furnish: 'Đồ đã tới! Kéo từ thùng ra rồi đặt vào phòng',
-  done: 'Căn gác đã xong. Đẹp quá!',
+  done: 'Phòng đã xong, đẹp quá! Mở Kho đồ để trang trí thêm',
 };
 
-async function openSave(): Promise<{ slot: SaveSlot | null; saved: SaveData | null; problem: SaveError['reason'] | 'unavailable' | 'unreadable' | null }> {
+const params = new URLSearchParams(location.search);
+const debug = params.has('debug');
+
+/** Rooms are separate page loads: each starts with clean GPU memory. */
+function go(room: string | null): void {
+  const q = [room && `room=${room}`, debug && 'debug'].filter(Boolean).join('&');
+  location.assign(q ? `?${q}` : location.pathname);
+}
+
+async function openSave(level: LevelDef): Promise<{ slot: SaveSlot | null; saved: SaveData | null; problem: SaveError['reason'] | 'unavailable' | 'unreadable' | null }> {
   let slot: SaveSlot | null = null;
   try {
     slot = await SaveSlot.open(level.id);
@@ -39,9 +54,35 @@ async function openSave(): Promise<{ slot: SaveSlot | null; saved: SaveData | nu
 }
 
 async function boot(): Promise<void> {
-  const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const root = document.querySelector<HTMLElement>('#hud')!;
-  const { slot, saved, problem } = await openSave();
+  const level = LEVELS.find((l) => l.id === params.get('room'));
+  if (level) return play(root, level);
+  document.querySelector<HTMLElement>('#scene')!.hidden = true;
+  const saves = await SaveSlot.summaries().catch(() => new Map<string, never>());
+  showHome(root, LEVELS, saves, go);
+  registerPwa(menuMessages(root));
+}
+
+/** The menu has no HUD; it only needs to offer updates. */
+function menuMessages(root: HTMLElement) {
+  return {
+    toast: () => {},
+    prompt: (text: string, label: string, run: () => void) => {
+      const box = document.createElement('div');
+      box.className = 'prompts';
+      box.innerHTML = '<div class="prompt"><span></span><button></button></div>';
+      box.querySelector('span')!.textContent = text;
+      const button = box.querySelector('button')!;
+      button.textContent = label;
+      button.onclick = run;
+      root.append(box);
+    },
+  };
+}
+
+async function play(root: HTMLElement, level: LevelDef): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
+  const { slot, saved, problem } = await openSave(level);
 
   const restart = async () => {
     try {
@@ -52,19 +93,34 @@ async function boot(): Promise<void> {
       hud.toast('Chưa xóa được bản lưu, thử lại nhé');
     }
   };
-  const hud = new Hud(root, {
+  const hud = new Hud(root, level, {
     tool: (t) => game.setTool(t),
     color: (c) => game.setColor(c),
+    floor: (f) => game.setFloor(f),
+    store: () => game.hand.store(),
+    depot: () => depot.toggle(),
+    home: () => void leave(),
     hint: () => game.hint(),
     mute: (m) => (game.sfx.muted = m),
     fingers: (m) => (game.router.fingerMode = m),
     undo: () => game.undo(),
     redo: () => game.redo(),
     rotate: () => game.rotate(),
-    exportSave: () => void packSave(game.captureAll()).then((b) => offerFile(b, 'can-gac.babi')).catch(() => hud.toast('Không xuất được file')),
+    exportSave: () => void packSave(game.captureAll()).then((b) => offerFile(b, `${level.id}.babi`)).catch(() => hud.toast('Không xuất được file')),
     importSave: () => void importSave(),
     restart: () => hud.prompt('Xóa phòng này và chơi lại từ đầu?', 'Chơi lại', () => void restart()),
   });
+  const depot = new Depot(catalog as ItemDef[], level.style, (id) => {
+    hud.setTool('hand');
+    game.setTool('hand');
+    game.hand.fetch(id);
+  });
+  root.append(depot.root);
+  const leave = async () => {
+    game.takeThumb();
+    await slot?.flush();
+    go(null);
+  };
   const importSave = async () => {
     const file = await pickFile();
     if (!file) return;
@@ -75,7 +131,11 @@ async function boot(): Promise<void> {
     let data: SaveData;
     try {
       data = await unpackSave(file);
-      if (data.meta.levelId !== level.id) throw new Error('other level');
+      if (data.meta.levelId !== level.id) {
+        const other = LEVELS.find((l) => l.id === data.meta.levelId);
+        hud.toast(other ? `File này là của phòng "${other.name}"` : 'File này không phải save của game');
+        return;
+      }
     } catch (e) {
       hud.toast(e instanceof SaveError && e.reason === 'newer' ? 'File này từ bản game mới hơn' : 'File này không phải save của game');
       return;
@@ -95,7 +155,10 @@ async function boot(): Promise<void> {
     notice: (what) => hud.toast(NOTICES[what]),
     unpacked: (name) => hud.toast(name),
     penDetected: () => hud.toast('Đã nhận bút. Ngón tay giờ dùng để xoay phòng'),
-    actions: (a) => hud.actions(a),
+    actions: (a) => {
+      hud.actions(a);
+      if (!a.depot) depot.root.hidden = true;
+    },
     dirty: (id) => slot?.mark(id),
   });
   hud.setTool(game.tool);
@@ -127,7 +190,7 @@ async function boot(): Promise<void> {
     } else if (key === 'r' && !e.repeat) game.rotate();
   });
 
-  if (new URLSearchParams(location.search).has('debug')) {
+  if (debug) {
     mountDebugPanel(root, game);
     Object.assign(window, { __game: game, __save: slot });
   }

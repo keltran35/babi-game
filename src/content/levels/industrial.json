@@ -1,0 +1,145 @@
+{
+  "id": "industrial",
+  "name": "Gác xép nhà xưởng",
+  "style": "industrial",
+  "blurb": "Tường gạch, ống sắt và đèn dây tóc",
+  "seed": 1888,
+  "room": {
+    "width": 6.4,
+    "depth": 4.6,
+    "height": 3.4
+  },
+  "wallColor": "#b0654a",
+  "wall": "brick",
+  "skirting": "#3a3a3c",
+  "frame": "#2f3133",
+  "slab": "#4a4744",
+  "pipes": true,
+  "windows": [
+    {
+      "wall": "north",
+      "x": 0.9,
+      "y": 0.8,
+      "w": 1.5,
+      "h": 2.1,
+      "cols": 3,
+      "rows": 5
+    },
+    {
+      "wall": "north",
+      "x": 4,
+      "y": 0.8,
+      "w": 1.5,
+      "h": 2.1,
+      "cols": 3,
+      "rows": 5
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    5,
+    4,
+    2,
+    8
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#ece7dd",
+    "#59636a",
+    "#9c4a34",
+    "#3f5a4c",
+    "#c98a3a",
+    "#2c2f33"
+  ],
+  "look": {
+    "background": "#d9d2c8",
+    "sun": "#ffe6c4",
+    "sunPower": 2.8,
+    "ground": "#c4b8ac"
+  },
+  "trash": 26,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.2,
+      "y": 0.6,
+      "items": [
+        "i-rug",
+        "i-sofa",
+        "i-shelf",
+        "i-table"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Bàn ghế",
+      "x": 2.5,
+      "y": 0.6,
+      "items": [
+        "i-stool",
+        "i-locker",
+        "i-drum",
+        "i-crate",
+        "i-tripod",
+        "i-stool",
+        "i-crate"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.8,
+      "y": 0.6,
+      "items": [
+        "i-clock",
+        "i-sign",
+        "i-tools",
+        "i-bulb",
+        "i-toolbox",
+        "i-typewriter"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Sách",
+      "x": 5.1,
+      "y": 0.6,
+      "items": [
+        "book2",
+        "book4",
+        "book1",
+        "book3",
+        "book6",
+        "book2",
+        "book5",
+        "book4",
+        "magazines",
+        "book1",
+        "book3",
+        "magazines"
+      ]
+    },
+    {
+      "id": "e",
+      "label": "Decor",
+      "x": 5.8,
+      "y": 1.8,
+      "items": [
+        "i-bulb",
+        "globe",
+        "mug",
+        "frame",
+        "plant",
+        "candle",
+        "succulent",
+        "vase",
+        "mug"
+      ]
+    }
+  ]
+}

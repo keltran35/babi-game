@@ -1,91 +1,79 @@
-import { PAINTS } from '../content/palette';
+import type { LevelDef } from '../core/room';
 import type { Progress, ToolId } from '../game';
 import type { FingerMode } from '../input/router';
+import { FLOORS, floorCanvas } from '../render/floors';
+import { el, loadPref, savePref } from './dom';
+import { PaintPanel } from './paintPanel';
 
 export interface HudActions {
   tool(id: ToolId): void;
   color(hex: string): void;
+  floor(pattern: number): void;
   hint(): void;
   mute(muted: boolean): void;
   fingers(mode: FingerMode): void;
   undo(): void;
   redo(): void;
   rotate(): void;
+  store(): void;
+  depot(): void;
+  home(): void;
   exportSave(): void;
   importSave(): void;
   restart(): void;
 }
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '', parent?: HTMLElement) => {
-  const n = document.createElement(tag);
-  n.className = cls;
-  n.textContent = text;
-  parent?.append(n);
-  return n;
-};
+export interface ActionState {
+  undo: boolean;
+  redo: boolean;
+  rotate: boolean;
+  store: boolean;
+  depot: boolean;
+}
 
 const HAND_KEY = 'babi.hand';
+const BAR_NAMES: Record<keyof Progress, string> = { trash: 'Dọn rác', clean: 'Lau dọn', paint: 'Sơn', floor: 'Lát sàn', furnish: 'Xếp đồ' };
 
-// Storage throws when the browser blocks site data; the game must still run.
-function loadHand(): string {
-  try {
-    return localStorage.getItem(HAND_KEY) === 'left' ? 'left' : 'right';
-  } catch {
-    return 'right';
-  }
-}
-function saveHand(hand: string): void {
-  try {
-    localStorage.setItem(HAND_KEY, hand);
-  } catch {
-    // Not remembered, nothing else to do.
-  }
-}
-
-/** Toolbar, colours, progress and toasts. Plain DOM: large targets, no text inputs (avoids iPad Scribble). */
+/** Toolbar, panels, progress and toasts. Plain DOM: large targets, no text inputs (avoids iPad Scribble). */
 export class Hud {
   private readonly tools = new Map<ToolId, HTMLButtonElement>();
-  private readonly swatches = new Map<string, HTMLButtonElement>();
-  private readonly palette: HTMLDivElement;
-  private readonly bars: Record<keyof Progress, HTMLElement>;
+  private readonly panels: Partial<Record<ToolId, HTMLElement>>;
+  private readonly bars = new Map<string, HTMLElement>();
   private readonly undoBtn: HTMLButtonElement;
   private readonly redoBtn: HTMLButtonElement;
   private readonly rotateBtn: HTMLButtonElement;
+  private readonly storeBtn: HTMLButtonElement;
+  private readonly depotBtn: HTMLButtonElement;
   private readonly prompts: HTMLDivElement;
   private readonly toastBox: HTMLDivElement;
   private toastTimer = 0;
+  private current: ToolId = 'hand';
 
-  constructor(root: HTMLElement, private readonly act: HudActions) {
-    root.dataset.hand = loadHand();
+  constructor(root: HTMLElement, level: LevelDef, private readonly act: HudActions) {
+    root.dataset.hand = loadPref(HAND_KEY) === 'left' ? 'left' : 'right';
 
     const top = el('div', 'progress', '', root);
-    this.bars = {
-      trash: this.bar(top, 'Dọn rác', 'trash'),
-      clean: this.bar(top, 'Lau dọn', 'clean'),
-      paint: this.bar(top, 'Sơn', 'paint'),
-      furnish: this.bar(top, 'Xếp đồ', 'furnish'),
-    };
+    for (const [id, name] of Object.entries(BAR_NAMES)) if (id !== 'floor' || level.mustLayFloor) this.bars.set(id, this.bar(top, name, id));
 
     const bar = el('div', 'toolbar', '', root);
     this.toolButton(bar, 'hand', '🖐️', 'Tay');
-    this.rotateBtn = this.button(bar, '🔃', 'Xoay đồ', () => act.rotate());
     this.toolButton(bar, 'clean', '🧽', 'Lau');
     this.toolButton(bar, 'paint', '🖌️', 'Sơn');
-    this.palette = el('div', 'palette', '', bar);
-    for (const p of PAINTS) {
-      const b = el('button', 'swatch', '', this.palette);
-      b.style.background = p.hex;
-      b.ariaLabel = p.name;
-      b.title = p.name;
-      b.onclick = () => {
-        this.selectColor(p.hex);
-        act.color(p.hex);
-      };
-      this.swatches.set(p.hex, b);
-    }
+    this.toolButton(bar, 'tile', '🧱', 'Lát sàn');
     this.button(bar, '💡', 'Gợi ý', () => act.hint());
+    this.depotBtn = this.button(bar, '🪑', 'Kho đồ', () => act.depot());
+
+    const paint = new PaintPanel(level.paints, (hex) => act.color(hex)).root;
+    const floor = this.floorPanel(level);
+    root.append(paint, floor);
+    this.panels = { paint, tile: floor };
+
+    const held = el('div', 'held', '', root);
+    this.rotateBtn = this.button(held, '🔃', 'Xoay đồ', () => act.rotate());
+    this.storeBtn = this.button(held, '📦', 'Cất đi', () => act.store());
 
     const side = el('div', 'sidebar', '', root);
+    this.button(side, '🏠', 'Phòng', () => act.home());
     this.undoBtn = this.button(side, '↩️', 'Hoàn tác', () => act.undo());
     this.redoBtn = this.button(side, '↪️', 'Làm lại', () => act.redo());
     const gear = this.button(side, '⚙️', 'Cài đặt', () => {
@@ -103,7 +91,7 @@ export class Hud {
     });
     this.button(menu, '↔️', 'Đổi bên', () => {
       root.dataset.hand = root.dataset.hand === 'left' ? 'right' : 'left';
-      saveHand(root.dataset.hand);
+      savePref(HAND_KEY, root.dataset.hand);
     });
     const modes: [FingerMode, string, string][] = [
       ['auto', '✋', 'Ngón tay: tự động'],
@@ -118,7 +106,6 @@ export class Hud {
       this.toast(label);
       act.fingers(mode);
     });
-
     this.button(menu, '📤', 'Xuất save', () => act.exportSave());
     this.button(menu, '📥', 'Nhập save', () => act.importSave());
     this.button(menu, '🧹', 'Chơi lại', () => act.restart());
@@ -127,18 +114,19 @@ export class Hud {
     this.toastBox = el('div', 'toast', '', root);
     this.toastBox.setAttribute('role', 'status');
     this.setTool('hand');
-    this.actions({ undo: false, redo: false, rotate: false });
-    this.selectColor(PAINTS[0].hex);
+    this.actions({ undo: false, redo: false, rotate: false, store: false, depot: false });
   }
 
   progress(p: Progress): void {
-    for (const k of Object.keys(p) as (keyof Progress)[]) this.setBar(this.bars[k], p[k]);
+    for (const [k, row] of this.bars) this.setBar(row, p[k as keyof Progress]);
   }
 
-  actions(a: { undo: boolean; redo: boolean; rotate: boolean }): void {
+  actions(a: ActionState): void {
     this.undoBtn.disabled = !a.undo;
     this.redoBtn.disabled = !a.redo;
     this.rotateBtn.hidden = !a.rotate;
+    this.storeBtn.hidden = !a.store;
+    this.depotBtn.hidden = !a.depot;
   }
 
   /** Stays until answered; separate from toasts so they cannot replace it. */
@@ -161,16 +149,35 @@ export class Hud {
 
   /** Reflects the active tool without triggering it. */
   setTool(id: ToolId): void {
+    this.current = id;
     for (const [k, b] of this.tools) b.ariaPressed = String(k === id);
-    this.palette.hidden = id !== 'paint';
+    for (const [k, p] of Object.entries(this.panels)) p.hidden = k !== id;
   }
 
-  private selectColor(hex: string): void {
-    for (const [k, b] of this.swatches) b.ariaPressed = String(k === hex);
+  private floorPanel(level: LevelDef): HTMLElement {
+    const box = el('div', 'panel floors');
+    level.floors.forEach((index, i) => {
+      const b = el('button', 'floor', '', box);
+      const art = el('span', 'floor-art', '', b);
+      art.style.backgroundImage = `url(${floorCanvas(index).toDataURL()})`;
+      el('span', '', FLOORS[index]!.name, b);
+      b.ariaPressed = String(i === 0);
+      b.onclick = () => {
+        for (const other of box.children) other.ariaPressed = String(other === b);
+        this.act.floor(index);
+      };
+    });
+    return box;
   }
 
   private toolButton(parent: HTMLElement, id: ToolId, icon: string, label: string): void {
     const b = this.button(parent, icon, label, () => {
+      const panel = this.panels[id];
+      // Tapping the active tool folds its panel away, to see more of the room.
+      if (this.current === id && panel) {
+        panel.hidden = !panel.hidden;
+        return;
+      }
       this.setTool(id);
       this.act.tool(id);
     });

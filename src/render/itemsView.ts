@@ -105,6 +105,9 @@ export class ItemsView {
       const fresh = !v;
       if (!v) {
         v = this.view(p.item, () => itemGeometry(p.item));
+        const def = s.def(p);
+        // Books and trinkets: their shadows are barely visible but would double the draw calls.
+        v.mesh.castShadow = !(def.kind === 'small' && def.h < 0.3) && def.kind !== 'flat';
         this.items.set(p.uid, v);
       }
       this.target(p, v);

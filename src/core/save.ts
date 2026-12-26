@@ -3,7 +3,7 @@ import type { Rgb } from './surfaceMask';
 import { MASK_SIZE } from './surfaceMask';
 import type { Surface } from './room';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 const N = MASK_SIZE * MASK_SIZE;
 
 export interface SurfaceSave {
@@ -22,6 +22,9 @@ export interface MetaSave {
   savedAt: number;
   items: ItemsSnapshot;
   delivered: boolean;
+  /** 0..1 and a small picture, for the room menu. */
+  progress: number;
+  thumb: string | null;
 }
 
 export interface SaveData {
@@ -36,7 +39,27 @@ export class SaveError extends Error {
 }
 
 /** migrations[n] turns a version n save into version n + 1. Add one whenever SCHEMA_VERSION goes up. */
-const migrations: Record<number, (old: SaveData) => SaveData> = {};
+const migrations: Record<number, (old: SaveData) => SaveData> = {
+  // 1 → 2: shelves got several boards (only the top one existed), items can be stored, the menu shows progress.
+  1: (old) => ({
+    ...old,
+    // The floor's colour layer now holds pattern numbers; every old room had pattern 0.
+    surfaces: Object.fromEntries(
+      Object.entries(old.surfaces).map(([id, s]) => [id, id === 'floor' ? { ...s, base: new Uint8Array(s.base.length) } : s]),
+    ),
+    meta: {
+      ...old.meta,
+      schemaVersion: 2,
+      progress: old.meta.delivered ? 0.7 : 0.1,
+      thumb: null,
+      items: {
+        ...old.meta.items,
+        stored: [],
+        placed: old.meta.items.placed.map((p) => ({ ...p, level: p.on === 'b:0' ? 4 : 0 })),
+      },
+    },
+  }),
+};
 
 /** Upgrades and checks a save from disk or from a file the player picked. Throws SaveError. */
 export function readSave(raw: unknown): SaveData {
@@ -44,12 +67,16 @@ export function readSave(raw: unknown): SaveData {
   const version = data?.meta?.schemaVersion;
   if (!Number.isInteger(version) || version < 1) throw new SaveError('damaged');
   if (version > SCHEMA_VERSION) throw new SaveError('newer');
-  for (let v = version; v < SCHEMA_VERSION; v++) data = migrations[v]!(data);
+  try {
+    for (let v = version; v < SCHEMA_VERSION; v++) data = migrations[v]!(data);
+  } catch {
+    throw new SaveError('damaged');
+  }
 
   const { meta, surfaces } = data;
   const itemsOk =
     typeof meta.levelId === 'string' && typeof meta.delivered === 'boolean' &&
-    Array.isArray(meta.items?.trash) && Array.isArray(meta.items?.placed) &&
+    Array.isArray(meta.items?.trash) && Array.isArray(meta.items?.placed) && Array.isArray(meta.items?.stored) &&
     meta.items.placed.every((p) => p !== null && typeof p === 'object');
   if (!itemsOk || typeof surfaces !== 'object' || surfaces === null) throw new SaveError('damaged');
   for (const s of Object.values(surfaces)) {

@@ -1,0 +1,128 @@
+{
+  "id": "minimal",
+  "name": "Căn hộ tối giản",
+  "style": "minimal",
+  "blurb": "Ít đồ hơn, nhiều ánh sáng hơn",
+  "seed": 2020,
+  "room": {
+    "width": 5.4,
+    "depth": 4.4,
+    "height": 2.7
+  },
+  "wallColor": "#dcd8d0",
+  "wall": "plaster",
+  "skirting": "#f3efe8",
+  "frame": "#c9a77d",
+  "slab": "#c9a77d",
+  "windows": [
+    {
+      "wall": "north",
+      "x": 2.6,
+      "y": 0.25,
+      "w": 2.3,
+      "h": 2.1,
+      "cols": 2,
+      "rows": 1
+    },
+    {
+      "wall": "west",
+      "x": 1.3,
+      "y": 1.2,
+      "w": 1.7,
+      "h": 0.8,
+      "cols": 1,
+      "rows": 1
+    }
+  ],
+  "floor": 9,
+  "floors": [
+    3,
+    5,
+    6,
+    8
+  ],
+  "mustLayFloor": true,
+  "paints": [
+    "#f7f4ee",
+    "#e4d9c8",
+    "#c9cfc2",
+    "#cfd6da",
+    "#d9b9a4",
+    "#8a8f88"
+  ],
+  "look": {
+    "background": "#f0ede6",
+    "sun": "#fff8ee",
+    "sunPower": 2.6,
+    "ground": "#e6e0d8"
+  },
+  "trash": 18,
+  "bag": {
+    "x": 0.55,
+    "y": 0.55
+  },
+  "boxes": [
+    {
+      "id": "a",
+      "label": "Đồ lớn",
+      "x": 1.1,
+      "y": 0.6,
+      "items": [
+        "m-rug",
+        "m-bed",
+        "m-shelf",
+        "m-bench"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Góc trà",
+      "x": 2.4,
+      "y": 0.6,
+      "items": [
+        "m-table",
+        "m-cushion",
+        "m-cushion",
+        "m-tea",
+        "m-bowl",
+        "m-lamp"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Treo tường",
+      "x": 3.7,
+      "y": 0.6,
+      "items": [
+        "m-mirror",
+        "m-art",
+        "m-ledge",
+        "m-tree"
+      ]
+    },
+    {
+      "id": "d",
+      "label": "Kệ sách",
+      "x": 4.8,
+      "y": 0.6,
+      "items": [
+        "book3",
+        "book6",
+        "book3",
+        "book1",
+        "book5",
+        "book6",
+        "book4",
+        "magazines",
+        "m-stones",
+        "m-branch",
+        "vase",
+        "candle",
+        "mug",
+        "succulent",
+        "frame",
+        "m-bowl"
+      ]
+    }
+  ]
+}

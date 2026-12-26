@@ -7,12 +7,13 @@ export type ItemKind = 'floor' | 'flat' | 'small' | 'wall';
 export interface ItemDef {
   id: string;
   name: string;
+  style: string;
   kind: ItemKind;
   w: number;
   d: number;
   h: number;
-  /** Height of a usable top, if things can stand on it. */
-  top?: number;
+  /** Heights of usable boards, lowest first, if things can stand on it. More than one = open-fronted shelf. */
+  tops?: number[];
 }
 
 /**
@@ -27,6 +28,8 @@ export interface Placed {
   y: number;
   /** Radians, counter-clockwise seen from above. Always 0 on walls. */
   rot: number;
+  /** Which board of the furniture named by `on`; 0 elsewhere. */
+  level: number;
 }
 
 export interface TrashPiece {
@@ -40,13 +43,19 @@ export interface TrashPiece {
 export interface ItemsSnapshot {
   trash: number[];
   placed: Placed[];
+  /** Box items the player put away for good. */
+  stored: string[];
 }
 
 export const BOX_SIZE = 0.6;
 export const TRASH_KINDS = 4;
 const GRID = 0.05;
 const TURN = Math.PI / 12;
-const SLACK = 0.01; // touching is fine
+const FINE = 0.01; // small things on furniture
+const SLACK = 0.003; // touching is fine
+const MAX_EXTRAS = 30; // keeps draw calls inside the budget
+const EXTRA = /^x:(\d+)$/;
+const BOARD = 0.03; // thickness of a shelf board
 const FRAME = 0.1; // window frame around the glass
 
 interface Rect {
@@ -66,6 +75,7 @@ export class RoomItems {
   private readonly allTrash: TrashPiece[];
   private trashLeft: Set<number>;
   private placedList: Placed[] = [];
+  private stored = new Set<string>();
   /** Boxes are delivered once cleaning and painting are done. */
   delivered = false;
   readonly total: number;
@@ -103,7 +113,37 @@ export class RoomItems {
   packed(boxId: string): { uid: string; item: string }[] {
     const box = this.level.boxes.find((b) => b.id === boxId);
     if (!box) return [];
-    return box.items.map((item, i) => ({ uid: `${boxId}:${i}`, item })).filter((c) => !this.find(c.uid));
+    return box.items.map((item, i) => ({ uid: `${boxId}:${i}`, item })).filter((c) => !this.find(c.uid) && !this.stored.has(c.uid));
+  }
+
+  /** Items taken out of boxes so far, whether still in the room or not. */
+  get unpacked(): number {
+    return this.total - this.level.boxes.reduce((n, b) => n + this.packed(b.id).length, 0);
+  }
+
+  /** Adds a piece from the store room at a free spot near the middle. Null when full or nothing fits. */
+  addExtra(item: string): Placed | null {
+    const def = this.defs.get(item);
+    const extras = this.placedList.flatMap((p) => EXTRA.exec(p.uid)?.[1] ?? []).map(Number);
+    if (!def || extras.length >= MAX_EXTRAS) return null;
+    const { width: W, depth: D } = this.level.room;
+    const base = { uid: `x:${Math.max(0, ...extras) + 1}`, item, rot: 0, level: 0 };
+    const spots: Placed[] = [];
+    if (def.kind === 'wall') {
+      for (const s of this.surfaces) if (s.kind === 'wall') for (let x = 0.4; x < s.width; x += 0.4) spots.push({ ...base, on: s.id, x, y: 1.6 });
+    } else {
+      for (let x = 0.3; x < W; x += 0.3) for (let y = 0.3; y < D; y += 0.3) spots.push({ ...base, on: 'floor', x, y });
+      spots.sort((a, b) => Math.hypot(a.x - W / 2, a.y - D / 2) - Math.hypot(b.x - W / 2, b.y - D / 2));
+    }
+    const free = spots.map((s) => this.clamp(s)).find((s) => this.fits(s));
+    if (free) this.placedList.push(free);
+    return free ?? null;
+  }
+
+  /** Puts an item, and whatever stands on it, away. */
+  store(uid: string): void {
+    for (const p of this.placedList.filter((q) => q.uid === uid || q.on === uid)) if (!EXTRA.test(p.uid)) this.stored.add(p.uid);
+    this.placedList = this.placedList.filter((q) => q.uid !== uid && q.on !== uid);
   }
 
   openBoxes(): LevelDef['boxes'] {
@@ -130,7 +170,7 @@ export class RoomItems {
   }
 
   snapshot(): ItemsSnapshot {
-    return { trash: [...this.trashLeft], placed: this.placedList.map((p) => ({ ...p })) };
+    return { trash: [...this.trashLeft], placed: this.placedList.map((p) => ({ ...p })), stored: [...this.stored] };
   }
 
   /** Accepts a snapshot from undo or from a save file; anything that does not fit this level is dropped. */
@@ -138,12 +178,17 @@ export class RoomItems {
     const trash = new Set(this.allTrash.map((t) => t.id));
     this.trashLeft = new Set(s.trash.filter((id) => trash.has(id)));
     const known = new Map<string, string>(this.level.boxes.flatMap((b) => b.items.map((item, i) => [`${b.id}:${i}`, item] as const)));
+    this.stored = new Set(s.stored.filter((uid) => known.has(uid)));
     this.placedList = [];
+    const onItem = (p: Placed) => Number(known.has(p.on) || EXTRA.test(p.on));
     // Furniture first, so things standing on it find it.
-    const order = [...s.placed].sort((a, b) => Number(known.has(a.on)) - Number(known.has(b.on)));
+    const order = [...s.placed].sort((a, b) => onItem(a) - onItem(b));
+    let extras = 0;
     for (const p of order) {
-      if (known.get(p.uid) !== p.item || this.find(p.uid) || ![p.x, p.y, p.rot].every(Number.isFinite)) continue;
-      if (this.supports(p)) this.placedList.push({ uid: p.uid, item: p.item, on: p.on, x: p.x, y: p.y, rot: p.rot });
+      const extra = EXTRA.test(p.uid);
+      if (extra ? !this.defs.has(p.item) || ++extras > MAX_EXTRAS : known.get(p.uid) !== p.item || this.stored.has(p.uid)) continue;
+      if (this.find(p.uid) || ![p.x, p.y, p.rot, p.level].every(Number.isFinite)) continue;
+      if (this.supports(p)) this.placedList.push({ uid: p.uid, item: p.item, on: p.on, x: p.x, y: p.y, rot: p.rot, level: p.level });
     }
   }
 
@@ -156,7 +201,7 @@ export class RoomItems {
     return {
       x: base.x + p.x * c - p.y * s,
       y: base.y + p.x * s + p.y * c,
-      height: this.def(base).top ?? 0,
+      height: this.def(base).tops?.[p.level] ?? 0,
       rot: base.rot + p.rot,
     };
   }
@@ -170,37 +215,63 @@ export class RoomItems {
       const wall = hit && hit.surface.kind !== 'floor' ? this.surfaces.find((s) => s.id === hit.surface.parent && s.kind === 'wall')! : null;
       if (wall) {
         const h = hitPlane(wall, from, dir)!;
-        return this.settle({ ...p, on: wall.id, x: h.x, y: h.y, rot: 0 });
+        return this.settle({ ...p, on: wall.id, x: h.x, y: h.y, rot: 0, level: 0 });
       }
       return hit ? this.settle(this.ontoNearestWall(p, hit.x, hit.y, from)) : null;
     }
     if (def.kind === 'small') {
       let best: { p: Placed; t: number } | null = null;
       for (const q of this.placedList) {
-        const top = this.def(q).top;
-        if (top === undefined || q.uid === p.uid || Math.abs(dir[1]) < 1e-4) continue;
-        const t = (top - from[1]) / dir[1];
-        if (t <= 0 || (best && t >= best.t)) continue;
-        const fx = from[0] + dir[0] * t - floor.origin[0] - q.x;
-        const fy = floor.origin[2] - (from[2] + dir[2] * t) - q.y;
-        const c = Math.cos(q.rot);
-        const s = Math.sin(q.rot);
-        const x = fx * c + fy * s;
-        const y = -fx * s + fy * c;
-        const base = this.def(q);
-        if (Math.abs(x) <= base.w / 2 && Math.abs(y) <= base.d / 2) best = { p: { ...p, on: q.uid, x, y }, t };
+        if (q.uid === p.uid) continue;
+        const spot = this.shelfHit(q, floor, from, dir);
+        if (spot && (!best || spot.t < best.t)) best = { p: { ...p, on: q.uid, x: spot.x, y: spot.y, level: spot.level }, t: spot.t };
       }
       if (best) return this.settle(best.p);
     }
     const hit = hitPlane(floor, from, dir);
-    return hit && this.settle({ ...p, on: 'floor', x: hit.x + offset[0], y: hit.y + offset[1] });
+    return hit && this.settle({ ...p, on: 'floor', x: hit.x + offset[0], y: hit.y + offset[1], level: 0 });
+  }
+
+  /** Which board of a piece of furniture a ray points at, in the furniture's own coordinates. */
+  private shelfHit(q: Placed, floor: Surface, from: Vec3, dir: Vec3): { x: number; y: number; level: number; t: number } | null {
+    const def = this.def(q);
+    if (!def.tops) return null;
+    const c = Math.cos(q.rot);
+    const s = Math.sin(q.rot);
+    const local = (fx: number, fy: number): [number, number] => [fx * c + fy * s, -fx * s + fy * c];
+    const [ox, oy] = local(from[0] - floor.origin[0] - q.x, floor.origin[2] - from[2] - q.y);
+    const [dx, dy] = local(dir[0], -dir[2]);
+    const last = def.tops.length - 1;
+    const over = (def.tops[last]! - from[1]) / dir[1];
+    if (over > 0) {
+      const x = ox + dx * over;
+      const y = oy + dy * over;
+      if (Math.abs(x) <= def.w / 2 && Math.abs(y) <= def.d / 2) return { x, y, level: last, t: over };
+    }
+    // Lower boards are reached through the open front (-y), so judge by where the ray enters it.
+    if (last === 0 || dy < 1e-4) return null;
+    const t = (-def.d / 2 - oy) / dy;
+    const x = ox + dx * t;
+    const h = from[1] + dir[1] * t;
+    if (t <= 0 || Math.abs(x) > def.w / 2 || h < 0 || h > def.tops[last]!) return null;
+    let level = 0;
+    while (level < last - 1 && def.tops[level + 1]! <= h) level++;
+    return { x, y: 0, level, t };
   }
 
   /** Snaps to the grid, keeps the item inside its support, and slides it to a free spot if one is close. */
   settle(p: Placed): Placed {
-    const at = (x: number, y: number) => this.clamp({ ...p, x: snap(x, GRID), y: snap(y, GRID) });
-    const want = at(p.x, p.y);
+    const onItem = this.find(p.on) !== undefined;
+    const at = (x: number, y: number, step = GRID) => this.clamp({ ...p, x: snap(x, step), y: snap(y, step) });
+    const want = at(p.x, p.y, onItem ? FINE : GRID);
     if (this.fits(want)) return want;
+    // On a shelf, sideways first and in fine steps: books end up snug against each other.
+    if (onItem)
+      for (let i = 1; i <= 40; i++)
+        for (const side of [i, -i]) {
+          const c = at(p.x + side * FINE, p.y, FINE);
+          if (this.fits(c)) return c;
+        }
     for (let r = 1; r <= 7; r++) {
       let best: Placed | null = null;
       let bestD = Infinity;
@@ -226,8 +297,14 @@ export class RoomItems {
     const me = this.rect(p);
     const c = this.clamp(p);
     if (Math.hypot(c.x - p.x, c.y - p.y) > SLACK) return false;
+    const base = this.find(p.on);
+    if (base) {
+      const tops = this.def(base).tops!;
+      const above = tops[p.level + 1];
+      if (above !== undefined && def.h > above - tops[p.level]! - BOARD) return false; // too tall for this shelf
+    }
     for (const q of this.placedList) {
-      if (q.uid === p.uid || q.on !== p.on) continue;
+      if (q.uid === p.uid || q.on !== p.on || q.level !== p.level) continue;
       if (p.on === 'floor' && (this.def(q).kind === 'flat') !== (def.kind === 'flat')) continue;
       if (overlap(me, this.rect(q))) return false;
     }
@@ -249,7 +326,7 @@ export class RoomItems {
     if (kind === 'wall') return this.surfaces.some((s) => s.kind === 'wall' && s.id === p.on);
     if (p.on === 'floor') return true;
     const base = kind === 'small' ? this.find(p.on) : undefined;
-    return base !== undefined && base.uid !== p.uid && this.def(base).top !== undefined;
+    return base !== undefined && base.uid !== p.uid && this.def(base).tops?.[p.level] !== undefined;
   }
 
   private rect(p: Placed): Rect {
@@ -284,7 +361,7 @@ export class RoomItems {
     });
     options.sort((a, b) => a.d - b.d);
     const w = options[0];
-    return w ? { ...p, on: w.id, x: w.at, y: 1.6, rot: 0 } : { ...p, on: 'north', x, y: 1.6, rot: 0 };
+    return w ? { ...p, on: w.id, x: w.at, y: 1.6, rot: 0, level: 0 } : { ...p, on: 'north', x, y: 1.6, rot: 0, level: 0 };
   }
 }
 

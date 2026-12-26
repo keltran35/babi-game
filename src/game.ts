@@ -12,6 +12,7 @@ import { ToolView } from './render/toolView';
 import { ItemsView } from './render/itemsView';
 import { Aimer } from './tools/aimer';
 import { HandTool } from './tools/handTool';
+import { LayTool, type LayRefusal } from './tools/layTool';
 import { StrokeTool, type BrushId, type BrushPose, type Refusal } from './tools/strokeTool';
 import { Sfx } from './audio/sfx';
 
@@ -19,11 +20,11 @@ const FINISH_AT = 0.95;
 const DRY_EVERY = 1 / 20;
 const HINT_SECONDS = 2.4;
 
-export type ToolId = 'hand' | BrushId;
-export type Step = 'trash' | 'clean' | 'paint' | 'furnish' | 'done';
-export type Notice = Refusal | 'no-room' | 'pull-from-box';
-const STEPS: readonly Step[] = ['trash', 'clean', 'paint', 'furnish', 'done'];
-export const STEP_TOOL: Record<Step, ToolId> = { trash: 'hand', clean: 'clean', paint: 'paint', furnish: 'hand', done: 'hand' };
+export type ToolId = 'hand' | BrushId | 'tile';
+export type Step = 'trash' | 'clean' | 'paint' | 'floor' | 'furnish' | 'done';
+export type Notice = Refusal | LayRefusal | 'no-room' | 'pull-from-box';
+const STEPS: readonly Step[] = ['trash', 'clean', 'paint', 'floor', 'furnish', 'done'];
+export const STEP_TOOL: Record<Step, ToolId> = { trash: 'hand', clean: 'clean', paint: 'paint', floor: 'tile', furnish: 'hand', done: 'hand' };
 
 export type Progress = Record<Exclude<Step, 'done'>, number>;
 
@@ -36,7 +37,7 @@ export interface GameEvents {
   unpacked(name: string): void;
   penDetected(): void;
   /** Undo availability or selection changed. */
-  actions(a: { undo: boolean; redo: boolean; rotate: boolean }): void;
+  actions(a: { undo: boolean; redo: boolean; rotate: boolean; store: boolean; depot: boolean }): void;
   /** Something worth saving changed; no id = items only. */
   dirty(surfaceId?: string): void;
 }
@@ -55,6 +56,7 @@ export class Game {
   readonly source: PointerSource;
   readonly brush: StrokeTool;
   readonly hand: HandTool;
+  readonly layer: LayTool;
   readonly sfx = new Sfx();
   tool: ToolId = 'hand';
   /** Milliseconds of input + mask work in the last frame that had any. */
@@ -68,7 +70,8 @@ export class Game {
   private readonly finishing: Finishing[] = [];
   private readonly shines = new Map<Surface, number>();
   /** Which tool owns the gesture in progress. */
-  private gesture: 'hand' | 'brush' | null = null;
+  private gesture: 'hand' | 'brush' | 'tile' | null = null;
+  private thumb: string | null = null;
   private strokeBefore: SurfaceSave | null = null;
   private step: Step;
   private pendingMs = 0;
@@ -83,21 +86,28 @@ export class Game {
     this.step = this.currentStep();
     this.tool = STEP_TOOL[this.step];
 
-    this.stage = new Stage(canvas);
-    this.rig = new CameraRig(this.stage.camera);
+    this.stage = new Stage(canvas, level);
+    this.rig = new CameraRig(this.stage.camera, level.room);
     this.room = new RoomView(level, this.surfaces);
     this.itemsView = new ItemsView(this.items, this.surfaces);
     this.stage.scene.add(this.room.group, this.itemsView.group, this.toolView.group);
 
     const aimer = new Aimer(this.surfaces, this.stage.camera, canvas);
     this.brush = new StrokeTool(aimer);
-    if (this.tool !== 'hand') this.brush.tool = this.tool;
+    this.brush.color = level.paints[0]!;
+    if (this.tool === 'clean' || this.tool === 'paint') this.brush.tool = this.tool;
     this.brush.floorBlocked = () => this.items.trash.length > 0;
     this.brush.onBegin = (s) => (this.strokeBefore = captureSurface(s));
-    this.brush.onRefused = (why) => {
+    const refuse = (why: Notice) => {
       this.sfx.refuse();
       on.notice(why);
     };
+    this.brush.onRefused = refuse;
+    this.layer = new LayTool(aimer);
+    this.layer.pattern = level.floors[0]!;
+    this.layer.onBegin = (s) => (this.strokeBefore = captureSurface(s));
+    this.layer.onRefused = refuse;
+    this.layer.onLaid = () => this.sfx.click();
     this.hand = new HandTool(this.items, this.itemsView, aimer, {
       commit: (before) => this.commitItems(before),
       collected: () => {
@@ -106,10 +116,7 @@ export class Game {
       },
       unpacked: on.unpacked,
       dropped: () => this.sfx.thud(),
-      noRoom: () => {
-        this.sfx.refuse();
-        on.notice('no-room');
-      },
+      noRoom: () => refuse('no-room'),
       boxTapped: () => on.notice('pull-from-box'),
     });
 
@@ -121,13 +128,14 @@ export class Game {
     this.router = new PointerRouter({
       strokeStart: (p) =>
         timed(() => {
-          this.gesture = this.tool === 'hand' ? 'hand' : 'brush';
+          this.gesture = this.tool === 'hand' || this.tool === 'tile' ? this.tool : 'brush';
           if (this.gesture === 'hand') this.hand.start(p);
+          else if (this.gesture === 'tile') this.layer.start(p);
           else this.brush.start(p);
         }),
-      strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand.move(p) : this.brush.move(p))),
+      strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand : this.gesture === 'tile' ? this.layer : this.brush).move(p)),
       strokeEnd: () => this.endGesture(),
-      hover: (p) => this.brush.hover(this.tool === 'hand' ? null : p),
+      hover: (p) => this.brush.hover(this.tool === 'hand' || this.tool === 'tile' ? null : p),
       camera: (dx, dy, zoom) => this.rig.drag(dx, dy, zoom),
       penDetected: on.penDetected,
       tap: (n) => (n === 2 ? this.undo() : n === 3 && this.redo()),
@@ -145,13 +153,10 @@ export class Game {
 
   setTool(tool: ToolId): void {
     this.tool = tool;
-    if (tool === 'hand') {
-      if (!this.gesture) this.brush.hover(null);
-    } else {
-      this.brush.tool = tool;
-      if (!this.hand.busy) this.hand.select(null);
-      this.stage.invalidate();
-    }
+    if (tool === 'clean' || tool === 'paint') this.brush.tool = tool;
+    else if (!this.gesture) this.brush.hover(null);
+    if (tool !== 'hand' && !this.hand.busy) this.hand.select(null);
+    this.stage.invalidate();
     this.sfx.tap();
     this.emitActions();
   }
@@ -159,6 +164,21 @@ export class Game {
   setColor(hex: string): void {
     this.brush.color = hex;
     this.setTool('paint');
+  }
+
+  setFloor(pattern: number): void {
+    this.layer.pattern = pattern;
+    this.setTool('tile');
+  }
+
+  /** Takes a picture for the room menu; it is stored with the next save. */
+  takeThumb(): void {
+    this.hand.select(null);
+    this.brush.hover(null);
+    this.drawTool();
+    this.itemsView.update(0);
+    this.thumb = this.stage.thumbnail();
+    this.on.dirty();
   }
 
   undo(): void {
@@ -188,7 +208,7 @@ export class Game {
   captureMeta(): MetaSave {
     return {
       schemaVersion: SCHEMA_VERSION, levelId: this.level.id, savedAt: Date.now(),
-      items: this.hand.settled, delivered: this.items.delivered,
+      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb,
     };
   }
 
@@ -205,6 +225,7 @@ export class Game {
       const from = saved.surfaces[s.id];
       if (from) restoreSurface(s, from);
     }
+    this.thumb = saved.meta.thumb;
     this.items.delivered = saved.meta.delivered;
     this.items.restore(saved.meta.items);
     // Saved between finishing the last wall and the delivery.
@@ -215,7 +236,18 @@ export class Game {
     const by = this.gesture;
     this.gesture = null;
     if (by === 'hand') this.hand.end();
-    else {
+    else if (by === 'tile') {
+      const s = this.layer.active;
+      this.layer.end();
+      if (s && this.strokeBefore && this.layer.changed > 0) {
+        this.commitSurface(s, this.strokeBefore);
+        if (s.paintDone && !this.strokeBefore.paintDone) {
+          this.shines.set(s, -0.2);
+          this.sfx.chime();
+        }
+      }
+      this.strokeBefore = null;
+    } else {
       const s = this.brush.active;
       this.brush.end();
       if (s) {
@@ -270,7 +302,8 @@ export class Game {
     if (this.items.trash.length > 0) return 'trash';
     if (this.surfaces.some((s) => !s.cleanDone)) return 'clean';
     if (!this.items.delivered && this.surfaces.some((s) => s.kind === 'wall' && !s.paintDone)) return 'paint';
-    return this.items.placed.length < this.items.total ? 'furnish' : 'done';
+    if (!this.items.delivered && this.level.mustLayFloor && !this.floor.paintDone) return 'floor';
+    return this.items.unpacked < this.items.total ? 'furnish' : 'done';
   }
 
   private advance(): void {
@@ -284,7 +317,10 @@ export class Game {
       this.hand.select(null);
       this.on.dirty();
     }
-    if (next === 'done') this.sfx.chime();
+    if (next === 'done') {
+      this.sfx.chime();
+      this.takeThumb();
+    }
     this.on.step(next);
   }
 
@@ -343,10 +379,11 @@ export class Game {
     if (this.hintLeft > 0) {
       this.hintLeft = Math.max(0, this.hintLeft - dt);
       const glow = this.hintLeft > 0 ? 0.5 - 0.5 * Math.cos((HINT_SECONDS - this.hintLeft) * 5.236) : 0;
-      const painting = this.brush.tool === 'paint';
+      const painting = this.tool === 'paint';
+      const laying = this.tool === 'tile';
       for (const v of this.room.views) {
-        const relevant = painting ? v.surface.kind === 'wall' && !v.surface.paintDone : !v.surface.cleanDone;
-        v.setHint(relevant ? glow : 0, painting);
+        const relevant = laying ? v.surface.kind === 'floor' && !v.surface.paintDone : painting ? v.surface.kind === 'wall' && !v.surface.paintDone : !v.surface.cleanDone;
+        v.setHint(relevant ? glow : 0, painting || laying);
       }
       this.stage.invalidate();
     }
@@ -392,7 +429,20 @@ export class Game {
     this.stage.invalidate();
   }
 
+  private get floor(): Surface {
+    return this.surfaces.find((s) => s.kind === 'floor')!;
+  }
+
+  private overall(): number {
+    const p = this.measure();
+    return p.trash * 0.1 + p.clean * 0.25 + p.paint * 0.25 + p.floor * 0.1 + p.furnish * 0.3;
+  }
+
   private emitProgress(): void {
+    this.on.progress(this.measure());
+  }
+
+  private measure(): Progress {
     let clean = 0;
     let cleanArea = 0;
     let paint = 0;
@@ -405,14 +455,20 @@ export class Game {
       paint += area * (s.paintDone ? 1 : s.mask.paintProgress());
       paintArea += area;
     }
-    this.on.progress({
+    return {
       trash: this.items.trashProgress, clean: clean / cleanArea, paint: paint / paintArea,
-      furnish: this.items.placed.length / this.items.total,
-    });
+      floor: !this.level.mustLayFloor || this.floor.paintDone ? 1 : this.floor.mask.layProgress(),
+      furnish: this.items.unpacked / this.items.total,
+    };
   }
 
   private emitActions(): void {
-    this.on.actions({ undo: this.history.canUndo, redo: this.history.canRedo, rotate: this.tool === 'hand' && this.hand.canRotate() });
+    const holding = this.tool === 'hand' && this.hand.selected !== null;
+    const done = this.step === 'done';
+    this.on.actions({
+      undo: this.history.canUndo, redo: this.history.canRedo,
+      rotate: holding && this.hand.canRotate(), store: holding && done, depot: done,
+    });
   }
 
   private view(s: Surface) {
