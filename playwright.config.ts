@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   // CI machines draw without a graphics card, several times slower.
-  timeout: process.env.CI ? 150_000 : 40_000,
+  timeout: process.env.CI ? 300_000 : 40_000,
   expect: { timeout: process.env.CI ? 20_000 : 5000 },
   fullyParallel: true,
   workers: process.env.CI ? 2 : 3,
@@ -14,7 +14,8 @@ export default defineConfig({
     channel: process.env.E2E_CHANNEL,
     viewport: { width: 1180, height: 820 },
     hasTouch: true,
-    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+    // E2E_SOFT=1 draws on the processor, as CI does: much slower.
+    launchOptions: { args: ['--enable-unsafe-swiftshader', ...(process.env.E2E_SOFT ? ['--use-angle=swiftshader'] : [])] },
   },
   // Runs against the production build so the service worker is real.
   webServer: { // Always builds first, so the tests can never run against an old bundle.
