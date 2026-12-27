@@ -77,11 +77,12 @@ export class ToolView {
       this.cloth.scale.set(shape.rx * 0.62, shape.ry * 0.62, thick);
       this.cloth.position.z = lift + thick * 0.6;
     } else if (tool === 'repair') {
-      this.blade.scale.x = shape.rx * 0.95;
+      this.blade.scale.set(shape.rx * 0.95, Math.min(2, Math.max(0.6, shape.ry / 0.065)), 1);
       this.scraper.position.z = lift + 0.01;
     } else {
-      this.drum.scale.set(shape.rx * 0.95, 0.05, 0.05);
-      this.roller.position.z = lift + 0.05;
+      const thick = Math.min(0.09, Math.max(0.022, shape.ry * 0.6));
+      this.drum.scale.set(shape.rx * 0.95, thick, thick);
+      this.roller.position.z = lift + thick;
       this.drumMat.color.set(color);
     }
     this.group.visible = true;

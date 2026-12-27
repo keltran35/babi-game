@@ -1,4 +1,124 @@
-import { S, clouds, corners, disc, fill, grout, patternArray, patternCanvas, planks, speckle, type Pattern } from './pattern';
+import { mulberry32 } from '../core/random';
+import { S, clouds, corners, disc, fill, grout, PatternArray, patternCanvas, planks, speckle, type Pattern } from './pattern';
+
+type G = CanvasRenderingContext2D;
+/** Patterns that come in several colours. */
+type Look = Pick<Pattern, 'size' | 'draw'>;
+const chess = (a: string, b: string, joint: string): Look => ({
+  size: 0.8,
+  draw(g) {
+    fill(g, a);
+    g.fillStyle = b;
+    g.fillRect(0, 0, S / 2, S / 2);
+    g.fillRect(S / 2, S / 2, S / 2, S / 2);
+    grout(g, joint, 2);
+  },
+});
+const terrazzo = (bg: string, chips: string[]): Look => ({ size: 1.2, draw: (g) => (fill(g, bg), speckle(g, 9, 230, chips, 2, 7)) });
+const herringbone = (gap: string, tones: readonly string[]): Look => ({
+  size: 0.9,
+  draw(g) {
+    fill(g, gap);
+    const h = S / 8;
+    for (let c = 0; c < 2; c++)
+      for (let r = -5; r < 13; r++) {
+        g.fillStyle = tones[(((r + 8) % 8) * 3 + c) % tones.length]!;
+        const [x, d, y] = c ? [S / 2, S / 2, r * h] : [0, -S / 2, r * h + S / 2];
+        g.beginPath();
+        g.moveTo(x + 1, y + 2);
+        g.lineTo(x + S / 2 - 1, y + d + 2);
+        g.lineTo(x + S / 2 - 1, y + d + h - 1);
+        g.lineTo(x + 1, y + h - 1);
+        g.fill();
+      }
+  },
+});
+/** Small six-sided tiles; `pick` colours the one in column c, row r. */
+const hexes = (joint: string, pick: (c: number, r: number) => string): Look => ({
+  size: 0.7,
+  draw(g) {
+    fill(g, joint);
+    const [w, h] = [S / 8, S / 10];
+    for (let r = 0; r <= 10; r++)
+      for (let c = 0; c <= 8; c++) {
+        const [x, y] = [c * w + (r % 2 ? w / 2 : 0), r * h];
+        g.fillStyle = pick(c % 8, r % 10);
+        for (const ox of [0, -S]) {
+          g.beginPath();
+          for (let i = 0; i < 6; i++) g.lineTo(x + ox + Math.sin((i * Math.PI) / 3) * (w / 1.732 - 1.2), y - Math.cos((i * Math.PI) / 3) * (h / 1.5 - 1.2));
+          g.fill();
+        }
+      }
+  },
+});
+const marble = (bg: string, seed: number, haze: string[], vein: string): Look => ({
+  size: 1.6,
+  draw(g) {
+    fill(g, bg);
+    clouds(g, seed, 26, haze, 0.16, 30, 90);
+    const rnd = mulberry32(seed);
+    for (let i = 0; i < 7; i++) {
+      const [x0, y0, lean] = [rnd() * S, rnd() * S, 0.5 + rnd() * 0.7];
+      g.strokeStyle = vein;
+      g.lineWidth = 0.7 + rnd() * 1.6;
+      for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+        const wave = mulberry32(seed + i);
+        g.beginPath();
+        g.moveTo(x0 + ox, y0 + oy);
+        for (let k = 1; k <= 7; k++) g.lineTo(x0 + ox + k * 17 * lean + wave() * 13, y0 + oy + k * 15 + wave() * 15);
+        g.stroke();
+      }
+    }
+    grout(g, 'rgba(120,115,110,.45)', 2);
+  },
+});
+/** Patterned cement tile: rings in the corners, a flower in the middle. */
+const cement = (bg: string, a: string, b: string, heart: string): Look => ({
+  size: 0.4,
+  draw(g) {
+    fill(g, bg);
+    for (const [x, y] of corners) for (const [r, c] of [[88, a], [70, bg], [54, b], [26, bg], [14, heart]] as const) disc(g, x, y, r, c);
+    g.save();
+    g.translate(S / 2, S / 2);
+    for (let i = 0; i < 8; i++) {
+      g.rotate(Math.PI / 4);
+      g.fillStyle = i % 2 ? a : b;
+      g.beginPath();
+      g.moveTo(0, -8);
+      g.quadraticCurveTo(20, -40, 0, i % 2 ? -72 : -90);
+      g.quadraticCurveTo(-20, -40, 0, -8);
+      g.fill();
+    }
+    g.restore();
+    disc(g, S / 2, S / 2, 14, heart);
+    grout(g, 'rgba(90,80,70,.5)');
+  },
+});
+const carpet = (bg: string, seed: number, tufts: string[]): Look => ({ size: 0.7, draw: (g) => (fill(g, bg), speckle(g, seed, 1500, tufts, 1.2, 2.8)) });
+const scales = (joint: string, tones: readonly string[]): Look => ({
+  size: 0.6,
+  draw(g) {
+    fill(g, tones[0]!);
+    for (let r = 8; r >= -1; r--)
+      for (let c = -1; c <= 4; c++) {
+        const [x, y] = [c * (S / 4) + (r & 1 ? S / 8 : 0), r * (S / 8)];
+        disc(g, x, y, 34, joint);
+        disc(g, x, y, 31.5, tones[(((c + 4) % 4) * 3 + ((r + 8) % 8) * 2) % tones.length]!);
+      }
+  },
+});
+const mosaic = (joint: string, seed: number, tones: readonly string[]): Look => ({
+  size: 0.6,
+  draw(g: G) {
+    fill(g, joint);
+    const rnd = mulberry32(seed);
+    for (let r = 0; r < 16; r++)
+      for (let c = 0; c < 16; c++) {
+        g.fillStyle = tones[Math.floor(rnd() * tones.length)]!;
+        g.fillRect(c * 16 + 1, r * 16 + 1, 14, 14);
+      }
+  },
+});
 
 /** Order matters: saves refer to patterns by index. Only ever append. */
 export const FLOORS: readonly Pattern[] = [
@@ -263,7 +383,56 @@ export const FLOORS: readonly Pattern[] = [
       grout(g, 'rgba(80,90,70,.5)');
     },
   },
+  { name: 'Ván tro xám', size: 1.2, draw: (g) => planks(g, 23, ['#b6b0a6', '#a9a399', '#c1bbb1', '#aea89e'], '#7f7a72') },
+  { name: 'Ván anh đào', size: 1.2, draw: (g) => planks(g, 29, ['#a95f3f', '#9c5436', '#b56b49', '#a35a3b'], '#6b3722') },
+  { name: 'Ván thông sáng', size: 1.2, draw: (g) => planks(g, 37, ['#ecd5a8', '#e5cb9a', '#f1ddb5', '#e8d0a1'], '#c4a26c') },
+  { name: 'Xương cá đậm', ...herringbone('#3a2416', ['#6b4630', '#7a5238', '#5f3d29', '#825a3f']) },
+  { name: 'Xương cá xám', ...herringbone('#76726b', ['#b3aea4', '#a5a096', '#c0bbb1', '#aca79d']) },
+  { name: 'Caro xanh lá', ...chess('#f1eddf', '#5d8a68', 'rgba(110,120,100,.6)') },
+  { name: 'Caro hồng kem', ...chess('#faf0e6', '#e3a5a0', 'rgba(150,120,110,.5)') },
+  { name: 'Caro đỏ đô', ...chess('#f0e4cf', '#7c2f35', 'rgba(110,80,70,.6)') },
+  { name: 'Caro xanh dương', ...chess('#f2f0e6', '#4a75a5', 'rgba(100,115,135,.6)') },
+  { name: 'Đá mài hồng', ...terrazzo('#f3d9d0', ['#c96a5a', '#fbf3ea', '#a8544c', '#e8b05a', '#8c9f94']) },
+  { name: 'Đá mài đen', ...terrazzo('#33363a', ['#e9e4d8', '#c7a566', '#8f9698', '#b96b52', '#5d6468']) },
+  { name: 'Đá mài xanh', ...terrazzo('#cfe0d8', ['#3f7f72', '#f6f3ea', '#dd9a5a', '#7fa99b', '#2f4f4a']) },
+  { name: 'Lục giác trắng', ...hexes('#b9b4aa', (c, r) => ((c * 3 + r * 5) % 4 ? '#f5f3ec' : '#ebe8df')) },
+  { name: 'Lục giác đen trắng', ...hexes('#c4bfb5', (c, r) => ((r % 5 === 0 && c % 2 === 0) ? '#2d2f33' : '#f3f0e8')) },
+  { name: 'Lục giác sắc màu', ...hexes('#e9e2d4', (c, r) => ['#d98f78', '#e9c06a', '#7fa99b', '#f2ead9', '#5f8296'][(c * 2 + r * 3) % 5]!) },
+  { name: 'Cẩm thạch trắng', ...marble('#f3f1ec', 41, ['190,190,195', '255,255,255'], 'rgba(130,130,140,.5)') },
+  { name: 'Cẩm thạch xanh', ...marble('#2f5a4e', 43, ['20,50,42', '110,160,140'], 'rgba(225,235,220,.55)') },
+  { name: 'Vảy cá ngọc', ...scales('#e6efe8', ['#4b9c92', '#62afa3', '#3c877f', '#79bfb2']) },
+  { name: 'Vảy cá san hô', ...scales('#fbeee4', ['#e2917a', '#eba88f', '#d67f68', '#f0bda5']) },
+  { name: 'Bông gió hồng', ...cement('#f8e9e0', '#c9727a', '#e6a9a2', '#8d9f7c') },
+  { name: 'Bông gió vàng', ...cement('#f8f0da', '#d79a2f', '#6f8f86', '#b8503a') },
+  { name: 'Mosaic biển', ...mosaic('#dfe9e6', 47, ['#2f7fa0', '#4a9db8', '#7cc0cc', '#a9d8da', '#236682', '#e9f1ec']) },
+  { name: 'Mosaic hoàng hôn', ...mosaic('#f3e4d4', 53, ['#d96b4a', '#e8935a', '#f0bd6a', '#b84f48', '#f6dcae']) },
+  {
+    name: 'Sỏi trắng', size: 1,
+    draw(g) {
+      fill(g, '#8f877a');
+      speckle(g, 59, 900, ['#d9d3c6', '#c4bdae', '#e8e3d8', '#aea697'], 5, 11);
+    },
+  },
+  { name: 'Thảm len kem', ...carpet('#e9dfcd', 61, ['#f3ebdc', '#dccfb9', '#e4d8c3']) },
+  { name: 'Thảm len rêu', ...carpet('#6d7d58', 67, ['#7c8d66', '#5f6f4c', '#8a9a74']) },
+  { name: 'Thảm len hồng đất', ...carpet('#c98f80', 71, ['#d6a092', '#bb8071', '#cf9788']) },
+  { name: 'Cỏ sân vườn', ...carpet('#5f8f45', 73, ['#74a556', '#4f7d39', '#86b565', '#67984b']) },
+  {
+    name: 'Đan rổ', size: 0.8,
+    draw(g) {
+      fill(g, '#6d5140');
+      const tones = ['#c69372', '#b98465', '#d0a081'];
+      for (let r = 0; r < 4; r++)
+        for (let c = 0; c < 4; c++)
+          for (let i = 0; i < 2; i++) {
+            g.fillStyle = tones[(r * 3 + c * 5 + i) % 3]!;
+            const [x, y] = [c * 64, r * 64];
+            if ((r + c) % 2) g.fillRect(x + 1, y + i * 32 + 1, 62, 30);
+            else g.fillRect(x + i * 32 + 1, y + 1, 30, 62);
+          }
+    },
+  },
 ];
 
 export const floorCanvas = (index: number) => patternCanvas(FLOORS[index]!);
-export const makeFloorArray = () => patternArray(FLOORS);
+export const makeFloorArray = () => new PatternArray(FLOORS);

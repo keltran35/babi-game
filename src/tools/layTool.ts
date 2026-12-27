@@ -10,10 +10,12 @@ const FINISH_AT: Record<LayMode, number> = { tile: 0.96, paper: 0.98 };
 export type LayRefusal = 'not-floor' | 'floor-dirty' | 'not-wall' | 'dirty' | 'broken';
 export type LayMode = 'tile' | 'paper';
 
-/** Lays floor squares or hangs strips of wallpaper: one per pen touch, a run of them per stroke. */
+/** Lays floor squares or hangs strips of wallpaper: one or a block of them per pen touch, a run per stroke. */
 export class LayTool {
   mode: LayMode = 'tile';
   readonly pattern: Record<LayMode, number> = { tile: 0, paper: 1 };
+  /** Squares each way, or strips side by side, that go down at one touch. */
+  readonly size: Record<LayMode, number> = { tile: 1, paper: 1 };
   changed = 0;
   onBegin: (floor: Surface) => void = () => {};
   onRefused: (why: LayRefusal) => void = () => {};
@@ -70,9 +72,12 @@ export class LayTool {
     const f = this.floor!;
     if (x < 0 || y < 0 || x >= f.width || y >= f.height) return;
     const pattern = this.pattern[this.held];
-    const n = this.held === 'tile'
-      ? f.mask.lay(Math.floor(x / TILE) * TILE, Math.floor(y / TILE) * TILE, TILE, TILE, pattern)
-      : f.mask.hang(Math.floor(x / STRIP) * STRIP, STRIP, pattern);
+    const size = this.size[this.held];
+    /** The piece under the pen, and its neighbours evenly around it. */
+    const first = (at: number, piece: number) => Math.round(at / piece - size / 2) * piece;
+    let n = 0;
+    if (this.held === 'paper') for (let i = 0; i < size; i++) n += f.mask.hang(first(x, STRIP) + i * STRIP, STRIP, pattern);
+    else for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) n += f.mask.lay(first(x, TILE) + i * TILE, first(y, TILE) + j * TILE, TILE, TILE, pattern);
     if (!n) return;
     this.changed += n;
     if (!f.paintDone && (this.held === 'tile' ? f.mask.layProgress() : f.mask.paintProgress()) >= FINISH_AT[this.held]) {

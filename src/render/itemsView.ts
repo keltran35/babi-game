@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { TRASH_KINDS, type ItemDef, type Placed, type RoomItems, type TrashPiece } from '../core/items';
 import { pickSurface, type Surface } from '../core/room';
 import { Lamps, isLamp } from './lamps';
+import { ContactShadows, type Board } from './contact';
+import { Crowd } from './crowd';
 import { bagGeometry, boxGeometry, dyeGeometry, itemGeometry, trashGeometry } from './models';
 
 interface View {
@@ -15,6 +17,8 @@ interface View {
   bounce: number;
   /** Colour the mesh was dyed with; a dyed mesh owns its geometry. */
   dye: string | undefined;
+  /** Where it is drawn together with others; null while it is drawn by itself. */
+  crowd: Crowd | null;
 }
 
 interface Flight {
@@ -28,7 +32,11 @@ export type Picked = { type: 'item'; uid: string } | { type: 'box'; id: string }
 const BOUNCE = 0.45;
 const RING_PAD = 0.18;
 
-/** Meshes for litter, moving boxes and furniture. Follows RoomItems; owns no game state. */
+/**
+ * Meshes for litter, moving boxes and furniture. Follows RoomItems; owns no game state.
+ * Only the piece in the player's hand is an object of its own in the scene; all others are drawn in a few crowds,
+ * so a room can hold hundreds.
+ */
 export class ItemsView {
   readonly group = new THREE.Group();
   private readonly items = new Map<string, View>();
@@ -48,6 +56,12 @@ export class ItemsView {
   private readonly ringMesh: THREE.Mesh;
   private readonly knob: THREE.Mesh;
   private held: string | null = null;
+  private selected: string | null = null;
+  /** By material and by whether they cast a shadow. */
+  private readonly crowds: Record<'plain' | 'lamp', { casts: Crowd; none: Crowd }>;
+  private readonly contact = new ContactShadows();
+  /** Walls whose inside the sun reaches. */
+  private sunny = '';
   /** State was synced since the last frame, so a redraw is due even if nothing animates. */
   private stale = false;
   private readonly m = new THREE.Matrix4();
@@ -68,7 +82,15 @@ export class ItemsView {
     this.knob.renderOrder = 9;
     this.ring.add(this.ringMesh, this.knob);
     this.pad.visible = this.ring.visible = false;
-    this.group.add(this.bag, this.pad, this.ring, this.lamps.group);
+    const pair = (m: THREE.Material) => ({ casts: new Crowd(m, true), none: new Crowd(m, false) });
+    this.crowds = { plain: pair(this.mat), lamp: pair(this.lamps.material) };
+    // Never seen: their shaders are built with the rest, not when the first lamp is picked up.
+    for (const m of [this.lamps.material, this.badMat]) {
+      const warm = new THREE.Mesh(this.bag.geometry, m);
+      warm.visible = false;
+      this.group.add(warm);
+    }
+    this.group.add(this.bag, this.pad, this.ring, this.lamps.group, this.contact.group, ...this.everyCrowd().map((c) => c.mesh));
     this.sync(null, true, null);
     for (const v of [...this.items.values(), ...this.boxes.values()]) v.bounce = -1; // no fanfare on load
   }
@@ -80,6 +102,7 @@ export class ItemsView {
   /** Matches meshes to state. `held` is being dragged; `selected` shows the turning ring. */
   sync(held: string | null, ok: boolean, selected: string | null): void {
     this.held = held;
+    this.selected = selected;
     this.stale = true;
     const s = this.state;
 
@@ -111,9 +134,7 @@ export class ItemsView {
       const fresh = !v;
       if (!v) {
         v = this.view(p.item, () => itemGeometry(p.item));
-        const def = s.def(p);
-        // Books and trinkets: their shadows are barely visible but would double the draw calls.
-        v.mesh.castShadow = !(def.kind === 'small' && def.h < 0.3) && def.kind !== 'flat';
+        v.group.removeFromParent();
         this.items.set(p.uid, v);
       }
       this.recolor(p, v);
@@ -129,8 +150,21 @@ export class ItemsView {
 
   /** Follows wall visibility after the camera moved. */
   updateVisibility(wallVisible: (id: string) => boolean): void {
-    for (const v of this.items.values()) v.group.visible = v.wall === null || wallVisible(v.wall);
+    for (const [uid, v] of this.items) {
+      const visible = v.wall === null || wallVisible(v.wall);
+      if (visible === v.group.visible) continue;
+      v.group.visible = visible;
+      v.crowd?.show(uid, visible);
+    }
     this.lamps.follow(this.lit());
+  }
+
+  /** `sun` points towards the sun. Things on a wall it shines on from behind would throw shadows out of nowhere. */
+  setSun(sun: THREE.Vector3): void {
+    const sunny = this.surfaces.filter((s) => s.kind === 'wall' && this.v.set(...s.normal).dot(sun) > 0).map((s) => s.id).join();
+    if (sunny === this.sunny) return;
+    this.sunny = sunny;
+    this.stale = true;
   }
 
   /** How brightly the player's lamps burn, 0..1. */
@@ -206,9 +240,17 @@ export class ItemsView {
     let moving = this.stale;
     this.stale = false;
     const k = 1 - Math.exp(-dt * 22);
+    let shifted = moving;
     for (const [uid, v] of this.items) {
-      if (this.ease(v, k, uid === this.held ? 0.05 : 0)) moving = true;
-      if (this.squash(v, dt)) moving = true;
+      const eased = this.ease(v, k, uid === this.held ? 0.05 : 0);
+      if (this.squash(v, dt) || eased) {
+        shifted = true;
+        if (v.crowd) this.placeIn(v.crowd, uid, v);
+      }
+    }
+    if (shifted) {
+      moving = true;
+      this.gather();
     }
     for (const v of this.boxes.values()) {
       if (this.ease(v, 1 - Math.exp(-dt * 10), 0)) moving = true;
@@ -262,10 +304,67 @@ export class ItemsView {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
+    this.everyCrowd().forEach((c) => c.dispose());
+    this.contact.dispose();
     this.lamps.dispose();
     this.mat.dispose();
     this.badMat.dispose();
     this.group.removeFromParent();
+  }
+
+  private everyCrowd(): Crowd[] {
+    return Object.values(this.crowds).flatMap((c) => [c.casts, c.none]);
+  }
+
+  private placeIn(crowd: Crowd, uid: string, v: View): void {
+    crowd.place(uid, this.m.compose(v.group.position, v.group.quaternion, v.mesh.scale));
+  }
+
+  /** Books, trinkets and rugs barely have a shadow; the patch under them does the work. */
+  private casts(def: ItemDef, wall: string | null): boolean {
+    return def.kind === 'wall' ? this.sunny.split(',').includes(wall!) : def.kind !== 'flat' && !(def.kind === 'small' && def.h < 0.3);
+  }
+
+  /** Puts every piece where it is drawn: on its own while in hand, else among the others. */
+  private gather(): void {
+    this.contact.begin();
+    for (const p of this.state.placed) {
+      const v = this.items.get(p.uid)!;
+      const def = this.state.def(p);
+      const casts = this.casts(def, v.wall);
+      const alone = p.uid === this.held || p.uid === this.selected;
+      const crowd = alone ? null : this.crowds[isLamp(def) ? 'lamp' : 'plain'][casts ? 'casts' : 'none'];
+      v.mesh.castShadow = casts;
+      if (alone && !v.group.parent) this.group.add(v.group);
+      if (crowd !== v.crowd) {
+        v.crowd?.remove(p.uid);
+        v.crowd = crowd;
+        if (crowd) {
+          v.group.removeFromParent();
+          crowd.add(p.uid, `${p.item}${v.dye ?? ''}`, v.mesh.geometry);
+          this.placeIn(crowd, p.uid, v);
+          crowd.show(p.uid, v.group.visible);
+        }
+      }
+      if (def.kind === 'wall' || def.kind === 'flat') continue;
+      // Above any rug on the floor.
+      this.contact.add(this.v.set(v.group.position.x, v.pos.y + (p.on === 'floor' ? 0.024 : 0.004), v.group.position.z), v.group.quaternion, def.w, def.d, this.under(p));
+    }
+    this.contact.end();
+  }
+
+  /** What a piece stands on: its shadow ends where that does. */
+  private under(p: Placed): Board {
+    const base = this.state.find(p.on);
+    if (base) {
+      const { position, quaternion } = this.items.get(base.uid)!.group;
+      const { w, d } = this.state.def(base);
+      return { x: position.x, z: position.z, turn: 2 * Math.atan2(quaternion.y, quaternion.w), w, d };
+    }
+    const { width, depth } = this.state.level.room;
+    const a = this.state.isOutside(p.x, p.y) ? this.state.yard! : { x0: 0, x1: width, y0: 0, y1: depth };
+    const at = this.floorPoint((a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2, 0);
+    return { x: at.x, z: at.z, turn: 0, w: a.x1 - a.x0, d: a.y1 - a.y0 };
   }
 
   private dropHop(mesh: THREE.Mesh): void {
@@ -285,6 +384,7 @@ export class ItemsView {
         // Never swing through the room from one wall to the next.
         v.wall = wall.id;
         this.snapTo(v);
+        if (v.crowd) this.placeIn(v.crowd, p.uid, v); // no way left to go, so nothing else would move it
       }
       return;
     }
@@ -296,6 +396,8 @@ export class ItemsView {
 
   private recolor(p: Placed, v: View): void {
     if (v.dye === p.color) return;
+    v.crowd?.remove(p.uid); // comes back in its new colour
+    v.crowd = null;
     if (v.dye) v.mesh.geometry.dispose();
     const plain = this.geometries.get(p.item)!;
     v.mesh.geometry = p.color ? dyeGeometry(plain, p.color) : plain;
@@ -388,12 +490,13 @@ export class ItemsView {
     const mesh = this.mesh(key, make);
     group.add(mesh);
     this.group.add(group);
-    return { group, mesh, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wall: null, bounce: -1, dye: undefined };
+    return { group, mesh, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), wall: null, bounce: -1, dye: undefined, crowd: null };
   }
 
   private prune(map: Map<string, View>, keep: ReadonlySet<string>): void {
     for (const [id, v] of map)
       if (!keep.has(id)) {
+        v.crowd?.remove(id);
         if (v.dye) v.mesh.geometry.dispose();
         v.group.removeFromParent();
         map.delete(id);

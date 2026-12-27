@@ -16,6 +16,15 @@ export const DEFAULT_TUNING: Record<BrushId, BrushTuning> = {
   paint: { radius: 0.22, strength: 0.3, softness: 0.3, pressureGamma: 0.6 },
 };
 
+/** Tools the player can resize: brushes by a factor, tiles and wallpaper by how many pieces go down at once. */
+export type Sized = BrushId | 'tile' | 'paper';
+const BRUSH_SIZE = { min: 0.4, max: 2.5, step: 0.05, start: 1 };
+export const SIZES: Record<Sized, { min: number; max: number; step: number; start: number }> = {
+  clean: BRUSH_SIZE, repair: BRUSH_SIZE, paint: BRUSH_SIZE,
+  tile: { min: 1, max: 4, step: 1, start: 1 },
+  paper: { min: 1, max: 4, step: 1, start: 1 },
+};
+
 /** Devices without pressure report 0 or a constant 0.5; both land on the neutral middle. */
 export function pressureCurve(pressure: number, gamma: number, supported: boolean): number {
   if (!supported) return 0.6;

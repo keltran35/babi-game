@@ -29,13 +29,18 @@ export const drag = (page: Page, points: P3[]) =>
 
 /** Waits until animations finish: the game stops drawing when nothing moves. */
 export const still = (page: Page) =>
-  page.waitForFunction(async () => {
+  page.evaluate(async () => {
+    // The loop lives here: waitForFunction takes the promise of an async check for a yes, and never waits.
     const info = (window as unknown as W).__game.stage.renderer.info.render;
-    const a = info.frame;
+    const end = performance.now() + 15_000;
     // Count display frames, not time: on a busy machine one frame can take longer than any fixed wait.
-    for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r));
-    return info.frame === a;
-  }, null, { timeout: 15_000 });
+    for (let quiet = 0, at = info.frame; quiet < 12; ) {
+      if (performance.now() > end) throw new Error('the room never came to rest');
+      await new Promise((r) => requestAnimationFrame(r));
+      quiet = info.frame === at ? quiet + 1 : 0;
+      at = info.frame;
+    }
+  });
 
 export const placed = (page: Page) => page.evaluate(() => (window as unknown as W).__game.items.placed.map((p) => ({ ...p })));
 export const box = (page: Page, id: string) =>

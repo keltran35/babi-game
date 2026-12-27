@@ -48,6 +48,11 @@ Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt
 ## Phối màu trên tường
 Một bức tường có thể sơn bao nhiêu màu tuỳ thích, hoặc phối sơn với giấy dán. Tường xong khi 95% đã có màu nào đó; chỗ sót tự lấy màu của phần sơn gần nhất. Đổi ý sơn lại một tường đã xong không làm mất tiến độ.
 
+## Kho đồ và dụng cụ
+- Kho đồ mở ngay khi thùng đồ tới, lấy bao nhiêu món cũng được, miễn còn chỗ đặt. Đồ xếp theo chủ đề (ấm cúng, bếp, sân vườn, góc làm việc, phòng bé, thú cưng, tranh, giải trí, lễ hội), sau đó theo phong cách.
+- Giẻ lau, dao cạo và con lăn chỉnh được từ 40% đến 250%. Gạch lát 1×1 đến 4×4 ô, giấy dán 1 đến 4 dải mỗi lần. Cỡ được nhớ cho lần sau.
+- Mọi mẫu giấy và gạch dùng được ở mọi phòng; mẫu hợp với phòng xếp trước.
+
 ## Lối ra vào
 - Nhà ở và phòng theo phong cách: một cửa đi hợp phong cách, đặt ở đoạn tường trống, ưu tiên tường nhìn thấy ngay.
 - Hàng quán: mặt tiền mở, phía trước là vỉa hè, bó vỉa và một dải đường. Nhà ngày Tết mở ra sân gạch có tường lửng. Bày đồ ra ngoài được, và tính vào nguyện vọng như trong nhà.

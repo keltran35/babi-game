@@ -187,17 +187,40 @@ describe('store room', () => {
     expect(items.addExtra('clock', () => false)).toBeNull();
   });
 
-  it('adds extras up to a limit, and storing takes along what stands on top', () => {
+  it('adds extras without a limit, and storing takes along what stands on top', () => {
     items.put(at('a:2', 'desk', 2, 2));
     items.put({ ...at('c:0', 'fan', 0, 0), on: 'a:2' });
     items.store('a:2');
     expect(items.placed).toEqual([]);
     expect(items.packed('a').map((p) => p.item)).not.toContain('desk');
     let n = 0;
-    while (items.addExtra('book1')) expect(++n).toBeLessThan(100);
-    expect(n).toBe(30);
+    while (n < 200 && items.addExtra('book1')) n++;
+    expect(n).toBe(200);
     const again = new RoomItems(level, surfaces, catalog as ItemDef[]);
     again.restore(items.snapshot());
-    expect(again.placed).toHaveLength(30);
+    expect(again.placed).toHaveLength(200);
+  });
+
+  it('finds the last gaps: between things, turned, on furniture, and higher or lower on the wall', () => {
+    let beds = 0;
+    while (items.addExtra('bed')) beds++;
+    expect(beds).toBeGreaterThan(2);
+    for (const p of items.placed) expect(items.fits(p)).toBe(true);
+    const clocks = [];
+    for (let c = items.addExtra('clock', (w) => w === 'east'); c; c = items.addExtra('clock', (w) => w === 'east')) clocks.push(c.y);
+    expect(new Set(clocks).size).toBeGreaterThan(2);
+    items.put(at('a:2', 'desk', 2, 2));
+    // Nothing free on the floor any more: small things go on top.
+    const rest = new Set<string>();
+    for (let i = 0; i < 2000; i++) {
+      const p = items.addExtra('globe');
+      if (!p) break;
+      rest.add(p.on === 'floor' ? 'floor' : 'top');
+    }
+    expect(items.addExtra('globe')).toBeNull();
+    expect(rest).toContain('top');
+    // The quick look over the room must not have skipped a spot that was free.
+    const def = items.def({ item: 'globe' });
+    for (let x = def.w / 2; x <= 5 - def.w / 2; x += 0.1) for (let y = def.d / 2; y <= 4 - def.d / 2; y += 0.1) for (const rot of [0, Math.PI / 2]) expect(items.fits({ ...at('x:9999', 'globe', x, y), rot })).toBe(false);
   });
 });

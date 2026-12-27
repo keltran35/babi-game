@@ -115,3 +115,18 @@
 | Dời tay hoặc xoay rồi zoom vẫn về điểm cũ; chụm ngoài phòng thì nhìn xuống góc sàn | Sửa: nhắm lại khi tay dời quá 24 px |
 | Ảnh ở menu thành ảnh cận cảnh | Sửa: chụp từ góc toàn phòng, có unit test |
 | Đồ lấy từ Kho đồ treo lên tường sau lưng | Sửa: chỉ chọn tường phía trước |
+
+## Thoả sức decor
+| Vấn đề | Xử lý |
+|---|---|
+| Bóng sọc trên tường, cửa sổ đổ bóng: khung và nẹp đổ bóng trong khi tường thì không | Sửa: vỏ phòng không đổ bóng, thêm vệt tối dưới chân đồ |
+| Hoàn tác việc dời tranh sang tường khác thì tranh vẫn hiện ở tường cũ | Sửa, có e2e |
+| Lấy đồ từ kho mất khoảng 200 ms khi phòng có gần 600 món | Sửa: tối đa 13 ms với 1.383 món; có unit test là không bỏ sót chỗ trống |
+| Vệt bóng lơ lửng ở mép bàn, mép kệ | Sửa: cắt theo mặt đỡ |
+| Đồ cao để ở tầng giữa đảo bếp đâm vào ngăn kéo | Sửa mô hình, có unit test cho mọi kệ mới |
+| Giường trẻ em kê đầu giường sát tường mà không được tính nguyện vọng | Sửa: đầu giường quay về phía sau, có unit test |
+| Lều vải và dây cờ mất mặt khi nhìn từ phía trong | Sửa |
+| Mở một thẻ trong Kho đồ làm khựng 0,7–1,6 giây trên CPU chậm 4 lần | Sửa: ảnh món đồ vẽ dần, mỗi khung hình một món |
+| Bảng đổi màu trên điện thoại lệch hàng, chồng lên Kho đồ | Sửa |
+| Hàm `still` trong e2e không hề chờ phòng đứng yên | Sửa; cả bộ e2e chạy lại |
+| Một lần e2e báo shader lỗi | Tiến trình đồ hoạ của Chrome bị sập trên máy thử: làm sập cố ý ra đúng thông báo đó. Game tự hồi phục, có e2e với phòng đầy đồ |

@@ -1,13 +1,14 @@
 import './ui/style.css';
 import { levelById } from './content/levels';
-import catalog from './content/catalog.json';
-import type { ItemDef } from './core/items';
+import { CATALOG } from './content/catalog';
 import type { LevelDef } from './core/room';
+import type { Sized } from './core/brush';
 import { SaveError, TIMES, type SaveData } from './core/save';
 import { Game, STEP_TOOL, type Notice, type Step } from './game';
 import { Hud, soundPrefs } from './ui/hud';
 import { showPhoto } from './ui/photoBox';
 import { Depot } from './ui/depot';
+import { loadSizes } from './ui/sizer';
 import { showHome } from './ui/home';
 import { mountDebugPanel } from './ui/debugPanel';
 import { registerPwa } from './pwa/update';
@@ -25,7 +26,7 @@ const NOTICES: Record<Notice, string> = {
   sound: 'Chỗ này không cần sửa',
   'not-wall': 'Giấy dán chỉ dùng cho tường thôi',
   littered: 'Nhặt hết rác rồi hãy lau sàn',
-  'no-room': 'Chỗ này chật quá',
+  'no-room': 'Chật quá, không đặt vừa. Dời bớt đồ ra nhé',
   'pull-from-box': 'Kéo từ thùng ra để lấy đồ',
 };
 
@@ -35,7 +36,7 @@ const STEP_TEXT: Record<Step, string> = {
   clean: 'Giờ lau tường, sàn và cửa sổ',
   paint: 'Sạch bong! Sơn hoặc dán giấy cho các bức tường',
   floor: 'Tường đẹp rồi! Chọn mẫu và lát sàn mới',
-  furnish: 'Đồ đã tới! Kéo từ thùng ra rồi đặt vào phòng',
+  furnish: 'Đồ đã tới! Kéo từ thùng ra, hoặc lấy thêm trong Kho đồ',
   done: 'Phòng đã xong, đẹp quá! Mở Kho đồ để trang trí thêm',
 };
 
@@ -104,9 +105,14 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     tool: (t) => game.setTool(t),
     color: (c, live) => game.setColor(c, live),
     pattern: (mode, i) => game.setPattern(mode, i),
+    size: (tool, v) => game.setSize(tool, v),
     dye: (hex) => game.dye(hex),
     store: () => game.hand.store(),
-    depot: () => depot.toggle(),
+    depot: () => {
+      depot.toggle();
+      if (!depot.root.hidden) hud.closeDye();
+    },
+    dyeing: () => (depot.root.hidden = true),
     home: () => void leave(),
     hint: () => game.hint(),
     mute: (m) => (game.sfx.muted = m),
@@ -134,7 +140,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     importSave: () => void importSave(),
     restart: () => hud.prompt('Xóa phòng này và chơi lại từ đầu?', 'Chơi lại', () => void restart()),
   });
-  const depot = new Depot(catalog as ItemDef[], level.style, (id) => {
+  const depot = new Depot(CATALOG, level.style, (id) => {
     hud.setTool('hand');
     game.setTool('hand');
     game.fetch(id);
@@ -170,7 +176,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   };
 
   let saveTrouble = false;
-  const game = new Game(canvas, level, catalog as ItemDef[], saved, hearts.of(level.id), {
+  const game = new Game(canvas, level, CATALOG, saved, hearts.of(level.id), {
     progress: (p) => hud.progress(p),
     surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
     step: (step) => {
@@ -195,6 +201,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   hud.onRoom = (...free) => game.stage.aim(...free);
   hud.arrange();
   hud.setTool(game.tool);
+  for (const [tool, v] of Object.entries(loadSizes())) game.setSize(tool as Sized, v);
   hud.time(game.time);
   root.addEventListener('click', () => game.sfx.unlock(), true); // buttons may be touched before the room is
   const prefs = soundPrefs();

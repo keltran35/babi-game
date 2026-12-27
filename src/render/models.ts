@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BOX_SIZE } from '../core/items';
 import { Kit, legs } from './kit';
+import { HOME_MODELS } from './modelsHome';
+import { PLAY_MODELS } from './modelsPlay';
 import { MORE_MODELS } from './modelsMore';
 import { VIET_MODELS } from './modelsViet';
 
@@ -22,6 +24,11 @@ const IRON = '#3b3e41';
 const LEATHER = '#8a5433';
 const OAK = '#d9bb8e';
 const OAK_DARK = '#b8956a';
+
+/** Which of the freely modelled pieces hang on a wall. */
+const HUNG = new Set([
+  'k-shelf', 'k-pans', 'g-hangpot', 's-whiteboard', 's-map', 'c-mobile', 'c-bunting', 'a-sunset', 'a-mountain', 'a-abstract', 'a-face', 'a-botanic', 'a-cat', 'a-wave', 'a-gallery', 'a-macrame', 'a-plates', 'a-moon', 'a-neon-heart', 'a-neon-star', 'a-sconce', 'a-clock-cat', 'a-mirror-wave', 'a-shelf-ledge', 'm2-ukulele', 'm2-dartboard', 'm2-disco', 'f-wreath', 'f-stockings', 'f-lights', 'f-fans', 'f-lantern-star',
+]);
 
 const MODELS: Record<string, () => Kit> = {
   ...MORE_MODELS,
@@ -298,12 +305,18 @@ function book(w: number, h: number, color: string): Kit {
     .box(w * 0.86, 0.012, 0.006, 0, h * 0.8, 0.083, CREAM).box(w * 0.86, 0.006, 0.006, 0, h * 0.2, 0.083, CREAM);
 }
 
-export const hasModel = (id: string) => id in MODELS;
 
 export function itemGeometry(id: string): THREE.BufferGeometry {
   const make = MODELS[id];
-  if (!make) throw new Error(`No model for item "${id}"`);
-  return make().build();
+  if (make) return make().build();
+  const loose = HOME_MODELS[id] ?? PLAY_MODELS[id];
+  if (!loose) throw new Error(`No model for item "${id}"`);
+  // The later sets are modelled freely and put in the middle of their footprint here.
+  const g = loose().build();
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  const wall = HUNG.has(id);
+  return g.translate(-(min.x + max.x) / 2, wall ? -(min.y + max.y) / 2 : -min.y, wall ? -min.z : -(min.z + max.z) / 2);
 }
 
 /** Copy of a model with its main colour, and shades of it, replaced. */

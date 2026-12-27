@@ -5,6 +5,7 @@ import { MASK_SIZE } from '../core/surfaceMask';
 import type { Surface } from '../core/room';
 import { FLOORS } from './floors';
 import { PAPERS } from './papers';
+import type { PatternArray } from './pattern';
 
 const PARS = /* glsl */ `
 uniform sampler2D uMask;
@@ -114,7 +115,7 @@ export class SurfaceView {
   private baseVersion = -1;
   private readonly uniforms;
 
-  constructor(readonly surface: Surface, grain: THREE.Texture, floors: THREE.DataArrayTexture, papers: THREE.DataArrayTexture, brick: boolean) {
+  constructor(readonly surface: Surface, grain: THREE.Texture, private readonly floors: PatternArray, private readonly papers: PatternArray, brick: boolean) {
     const { mask, width, height } = surface;
     this.maskTex = dataTexture(mask.data);
     this.baseTex = dataTexture(mask.base);
@@ -170,11 +171,22 @@ export class SurfaceView {
     if (mask.baseVersion !== this.baseVersion) {
       this.baseVersion = mask.baseVersion;
       this.baseTex.needsUpdate = true;
+      this.needPatterns();
       changed = true;
     }
     if (paint && changed)
       this.uniforms.uPaint.value.setRGB(paint[0] / 255, paint[1] / 255, paint[2] / 255, THREE.SRGBColorSpace);
     return changed;
+  }
+
+  /** Has the patterns on this surface drawn, whichever way they got here: laid, undone or loaded. */
+  private needPatterns(): void {
+    const { kind, damage, mask: { base } } = this.surface;
+    if (kind === 'glass') return;
+    const [array, at] = kind === 'floor' ? [this.floors, 0] : [this.papers, 3];
+    let last = -1;
+    for (let i = at; i < base.length; i += 4) if (base[i] !== last) array.need((last = base[i]!));
+    if (damage === 'paper') this.papers.need(0);
   }
 
   setShine(t: number): void {

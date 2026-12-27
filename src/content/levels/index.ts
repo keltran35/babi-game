@@ -30,7 +30,12 @@ export const STYLE_NAMES: Record<string, string> = {
   nordic: 'Bắc Âu', retro: 'Retro 70s', mediterranean: 'Địa Trung Hải', deco: 'Art Deco', any: 'Sách & decor', rare: 'Đồ hiếm',
 };
 export const SHOP_NAMES: Record<string, string> = { taphoa: 'Tạp hoá', pho: 'Tiệm phở', cafecoc: 'Cà phê cóc', banhmi: 'Xe bánh mì', hottoc: 'Hớt tóc', tet: 'Ngày Tết' };
-export const ALL_NAMES: Record<string, string> = { ...STYLE_NAMES, ...SHOP_NAMES };
+/** Themes that belong to no room: only the store room has them. New ones can be added freely. */
+export const THEME_NAMES: Record<string, string> = {
+  cozy: 'Góc ấm cúng', kitchen: 'Bếp & bàn ăn', garden: 'Cây & sân vườn', study: 'Góc làm việc', kids: 'Phòng bé', pets: 'Thú cưng',
+  art: 'Tranh & tường', music: 'Nhạc & giải trí', party: 'Lễ hội',
+};
+export const ALL_NAMES: Record<string, string> = { ...STYLE_NAMES, ...SHOP_NAMES, ...THEME_NAMES };
 /** Where the wishes of a room may ask to borrow things from. */
 export const lenders = (level: LevelDef) => (level.style in SHOP_NAMES ? SHOP_NAMES : STYLE_NAMES);
 

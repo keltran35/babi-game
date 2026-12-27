@@ -86,17 +86,26 @@ export function patternCanvas(p: Pattern): HTMLCanvasElement {
   return canvas;
 }
 
-/** All patterns in one texture, so one draw call can show several side by side. */
-export function patternArray(patterns: readonly Pattern[]): THREE.DataArrayTexture {
-  const data = new Uint8Array(S * S * 4 * patterns.length);
-  patterns.forEach((p, i) => data.set(patternCanvas(p).getContext('2d')!.getImageData(0, 0, S, S).data, i * S * S * 4));
-  const t = new THREE.DataArrayTexture(data, S, S, patterns.length);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
+/** All patterns in one texture, so one draw call can show several side by side. Each is drawn when it is first needed. */
+export class PatternArray extends THREE.DataArrayTexture {
+  private readonly drawn = new Set<number>();
+
+  constructor(private readonly patterns: readonly Pattern[]) {
+    super(new Uint8Array(S * S * 4 * patterns.length), S, S, patterns.length);
+    this.colorSpace = THREE.SRGBColorSpace;
+    this.wrapS = this.wrapT = THREE.RepeatWrapping;
+    this.minFilter = THREE.LinearMipmapLinearFilter;
+    this.magFilter = THREE.LinearFilter;
+    this.generateMipmaps = true;
+    this.anisotropy = 8;
+  }
+
+  need(index: number): void {
+    const p = this.patterns[index];
+    if (!p || this.drawn.has(index)) return;
+    this.drawn.add(index);
+    this.image.data!.set(patternCanvas(p).getContext('2d')!.getImageData(0, 0, S, S).data, index * S * S * 4);
+    this.addLayerUpdate(index);
+    this.needsUpdate = true;
+  }
 }

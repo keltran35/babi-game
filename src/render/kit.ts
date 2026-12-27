@@ -38,6 +38,12 @@ export class Kit {
     return this.add(new RoundedBoxGeometry(w, h, d, 2, r).rotateX(tilt), x, y, z, color);
   }
 
+  /** Turns everything made so far about the upright axis. */
+  turn(angle: number): this {
+    this.parts.forEach((g) => g.rotateY(angle));
+    return this;
+  }
+
   /** Sharp-edged box, 12 triangles: for the many small things on shelves and signs. */
   block(w: number, h: number, d: number, x: number, y: number, z: number, color: string): this {
     return this.add(new THREE.BoxGeometry(w, h, d), x, y, z, color);
@@ -116,6 +122,19 @@ export class Kit {
     return merged;
   }
 }
+
+/** The other face of a thin shell. */
+export const inside = (g: THREE.BufferGeometry) => {
+  const index = g.index!;
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    index.setX(i, index.getX(i + 2));
+    index.setX(i + 2, a);
+  }
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  return g;
+};
 
 export const legs = (k: Kit, w: number, d: number, h: number, t: number, color: string) => {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(t, h, t, sx * (w / 2 - t / 2), h / 2, sz * (d / 2 - t / 2), color);

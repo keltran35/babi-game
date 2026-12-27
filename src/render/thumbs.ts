@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import type { ItemDef } from '../core/items';
 import { itemGeometry } from './models';
 
-/** Renders catalogue pictures once, on a throwaway renderer so the game canvas never flickers. */
-export function renderThumbs(defs: readonly ItemDef[], size = 112): Map<string, string> {
-  const out = new Map<string, string>();
+/**
+ * Draws catalogue pictures one per frame, so the game never freezes, on a throwaway renderer so its canvas never flickers.
+ * `next` gives the piece to draw, or nothing when there is no more to do for now.
+ */
+export async function drawThumbs(next: () => ItemDef | undefined, done: (id: string, url: string) => void, size = 112): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.debug.checkShaderErrors = false; // asking for the log waits for the compiler
   renderer.setSize(size, size, false);
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
@@ -14,7 +17,14 @@ export function renderThumbs(defs: readonly ItemDef[], size = 112): Map<string, 
   scene.add(sun, new THREE.HemisphereLight('#ffffff', '#d8ccc0', 2.2));
   const camera = new THREE.PerspectiveCamera(25, 1, 0.01, 50);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
-  for (const def of defs) {
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const first = new THREE.Mesh(new THREE.BoxGeometry().setAttribute('color', new THREE.BufferAttribute(new Float32Array(72), 3)), material);
+  scene.add(first);
+  await renderer.compileAsync(scene, camera);
+  scene.remove(first);
+  first.geometry.dispose();
+  for (let def = next(); def; def = next()) {
+    await frame();
     const mesh = new THREE.Mesh(itemGeometry(def.id), material);
     mesh.geometry.computeBoundingSphere();
     const { center, radius } = mesh.geometry.boundingSphere!;
@@ -23,12 +33,11 @@ export function renderThumbs(defs: readonly ItemDef[], size = 112): Map<string, 
     camera.lookAt(center);
     scene.add(mesh);
     renderer.render(scene, camera);
-    out.set(def.id, renderer.domElement.toDataURL());
+    done(def.id, renderer.domElement.toDataURL());
     scene.remove(mesh);
     mesh.geometry.dispose();
   }
   material.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
-  return out;
 }
