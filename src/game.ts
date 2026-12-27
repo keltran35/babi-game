@@ -1,3 +1,4 @@
+import type { Sized } from './core/brush';
 import { Channel } from './core/surfaceMask';
 import { extentOf } from './core/openings';
 import { FINISH_AT, buildSurfaces, hitPlane, pickSurface, type LevelDef, type Surface, type Vec3 } from './core/room';
@@ -81,7 +82,7 @@ export class Game {
   private readonly rig: CameraRig;
   private readonly aimer: Aimer;
   private readonly room: RoomView;
-  private readonly itemsView: ItemsView;
+  readonly itemsView: ItemsView;
   private readonly toolView = new ToolView();
   private readonly history = new History();
   private readonly finishing: Finishing[] = [];
@@ -229,6 +230,12 @@ export class Game {
     this.setTool(mode);
   }
 
+  setSize(tool: Sized, value: number): void {
+    if (tool === 'tile' || tool === 'paper') this.layer.size[tool] = value;
+    else this.brush.size[tool] = value;
+    this.stage.invalidate();
+  }
+
   /** Recolours the selected piece; trying several colours in a row is one undo step. Null = as delivered. */
   dye(color: string | null): void {
     const uid = this.hand.selected;
@@ -302,6 +309,7 @@ export class Game {
       room.views.forEach((v) => v.sync());
       room.updateVisibility(this.stage.camera.position);
       room.setSky(day.sky);
+      items.setSun(day.sunAt);
       items.update(0);
       this.room.group.visible = this.itemsView.group.visible = false;
       this.stage.scene.add(room.group, items.group);
@@ -627,6 +635,7 @@ export class Game {
   private applyLight(): void {
     this.stage.setLight(this.light);
     this.room.setSky(this.light.sky);
+    this.itemsView.setSun(this.light.sunAt);
     this.itemsView.setLamps(this.light.lamps);
   }
 
@@ -716,10 +725,10 @@ export class Game {
 
   private emitActions(): void {
     const holding = this.tool === 'hand' && this.hand.selected !== null;
-    const done = this.step === 'done';
+    const { delivered } = this.items;
     this.on.actions({
       undo: this.history.canUndo, redo: this.history.canRedo,
-      rotate: holding && this.hand.canRotate(), store: holding && done, dye: holding, depot: done,
+      rotate: holding && this.hand.canRotate(), store: holding && delivered, dye: holding, depot: delivered,
     });
   }
 

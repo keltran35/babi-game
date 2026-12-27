@@ -2,12 +2,16 @@ import { expect, test } from '@playwright/test';
 import { box, deliver, drag, fillRoom, placed, ready, still, type P3, type W } from './helpers';
 
 let errors: string[];
+/** The browser's graphics process died: shader errors around that moment say nothing about the shaders. */
+let lost: boolean;
 test.beforeEach(({ page }) => {
   errors = [];
+  lost = false;
+  page.on('console', (m) => (lost ||= m.text().includes('Context Lost')));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
 });
-test.afterEach(() => expect(errors).toEqual([]));
+test.afterEach(() => expect(errors, lost ? 'the browser lost its graphics during this test' : undefined).toEqual([]));
 
 for (const id of ['attic', 'bauhaus', 'industrial', 'minimal', 'indochine', 'nhat', 'bacau', 'retro', 'diatrunghai', 'artdeco', 'taphoa', 'pho', 'cafecoc', 'banhmi', 'hottoc', 'tet', 'don-1', 'don-2', 'quan-1'])
   test(`${id}: from bare floor to finished, inside the frame budget`, async ({ page }, info) => {
@@ -264,4 +268,123 @@ test('wallpaper, a new colour for furniture, and wishes that come true', async (
   await Promise.all([page.waitForEvent('load'), page.locator('.prompt button').first().click()]);
   await ready(page);
   expect(await page.evaluate(() => [(window as unknown as W).__game.granted.size, (window as unknown as W).__game.items.unpacked])).toEqual([granted, 0]);
+});
+
+test('the store room is open while boxes are left, and hundreds of pieces stay inside the draw budget', async ({ page }, info) => {
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+  await deliver(page);
+  await page.getByRole('button', { name: 'Tay', exact: true }).click();
+  await page.getByRole('button', { name: 'Kho đồ' }).click();
+  await page.getByRole('button', { name: 'Thú cưng' }).click();
+  for (const cat of ['Mèo cam', 'Mèo xám', 'Mèo cam']) await page.getByRole('button', { name: cat }).click();
+  expect((await placed(page)).map((p) => p.item)).toEqual(['p-cat-orange', 'p-cat-grey', 'p-cat-orange']);
+  await still(page);
+  const calls = await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    const ids = ['mug', 'candle', 'succulent', 'p-yarn', 's-penpot', 'k-jars', 'c-bear', 'f-ghost', 'book1', 'w-mushroom'];
+    for (let i = 0; i < 200; i++) g.items.addExtra(ids[i % ids.length]!);
+    g.hand.select(null);
+    g.itemsView.update(0);
+    g.stage.renderer.shadowMap.needsUpdate = true;
+    g.stage.renderer.render(g.stage.scene, g.stage.camera);
+    return g.stage.renderer.info.render.calls;
+  });
+  expect(await placed(page)).toHaveLength(203);
+  expect(calls).toBeLessThan(60);
+  // Any of them can still be picked up, and comes back as it was.
+  const one = (await placed(page)).findIndex((p) => p.item === 'p-cat-grey');
+  await page.evaluate((i) => { const g = (window as unknown as W).__game; g.hand.select(g.items.placed[i]!.uid); g.dye('#3366cc'); g.hand.select(null); }, one);
+  await still(page);
+  expect((await placed(page))[one]!.color).toBe('#3366cc');
+  await page.screenshot({ path: info.outputPath('full.png') });
+});
+
+test('tools keep the size they were given, and every pattern is on offer', async ({ page }, info) => {
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+  await deliver(page);
+  const size = async (tool: string, label: string, value: string) => {
+    await page.getByRole('button', { name: tool, exact: true }).click();
+    await page.getByRole('slider', { name: label }).fill(value);
+    await page.getByRole('slider', { name: label }).dispatchEvent('change');
+  };
+  await size('Lau', 'Cỡ giẻ lau', '0.4');
+  await size('Sơn', 'Cỡ con lăn', '2.5');
+  await size('Giấy dán', 'Mỗi lần dán', '3');
+  await size('Lát sàn', 'Mỗi lần lát', '2');
+  await page.getByRole('button', { name: 'Vảy cá ngọc' }).click();
+  await drag(page, [[2, 1, 0], [2, 1.01, 0]]);
+  const laid = () => page.evaluate(() => {
+    const { base } = (window as unknown as W).__game.surfaces.find((s) => s.kind === 'floor')!.mask;
+    let n = 0;
+    for (let i = 0; i < base.length; i += 4) if (base[i] === 36 && base[i + 1] === 255) n++;
+    return n / (base.length / 4);
+  });
+  expect(await laid()).toBeCloseTo(1 / 20, 2); // one square metre of twenty
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath('tiles.png') });
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => { const g = (window as unknown as W).__game; return [g.brush.size, g.layer.size]; })).toEqual([{ clean: 0.4, paint: 2.5, repair: 1 }, { tile: 2, paper: 3 }]);
+});
+
+test('a full room comes back as it was after the graphics are lost', async ({ page }, info) => {
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+  await deliver(page);
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    for (const id of ['stool', 'lamp', 'p-cat-grey', 'w-mushroom', 'c-bear', 'candle']) if (!g.items.addExtra(id)) throw new Error(id);
+    g.hand.select(null);
+  });
+  await page.addStyleTag({ content: '.toast { display: none }' });
+  await still(page);
+  const before = await page.screenshot({ path: info.outputPath('before.png') });
+  await page.evaluate(async () => {
+    const g = (window as unknown as W).__game;
+    const canvas = g.stage.renderer.domElement;
+    const lose = g.stage.renderer.getContext().getExtension('WEBGL_lose_context')!;
+    const heard = (name: string) => new Promise((done) => canvas.addEventListener(name, done, { once: true }));
+    const lost = heard('webglcontextlost');
+    lose.loseContext();
+    await lost;
+    await new Promise((done) => setTimeout(done, 100));
+    const back = heard('webglcontextrestored');
+    lose.restoreContext();
+    await back;
+  });
+  await still(page);
+  const after = await page.screenshot({ path: info.outputPath('after.png') });
+  expect(after.equals(before)).toBe(true);
+});
+
+test('undoing a move to another wall brings the picture back with it', async ({ page }) => {
+  await page.goto('/?room=attic&debug');
+  await ready(page);
+  await deliver(page);
+  const drawn = () => page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    const { items } = g.itemsView as unknown as { items: Map<string, { pos: { x: number; z: number }; crowd: { members: Map<string, { id: number }>; mesh: { getMatrixAt(id: number, m: unknown): { elements: number[] }; matrix: { clone(): unknown } } } }> };
+    const v = items.get('x:1')!;
+    const at = v.crowd.mesh.getMatrixAt(v.crowd.members.get('x:1')!.id, v.crowd.mesh.matrix.clone()).elements;
+    return { off: Math.hypot(at[12]! - v.pos.x, at[14]! - v.pos.z), x: at[12]! };
+  });
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    g.items.addExtra('clock', (w) => w === 'west');
+    g.itemsView.sync(null, true, null);
+  });
+  await still(page);
+  const west = await drawn();
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    g.items.put({ ...g.items.placed[0]!, on: 'north', x: 0.6 });
+    g.itemsView.sync(null, true, null);
+  });
+  await still(page);
+  const north = await drawn();
+  expect(west.off).toBeLessThan(0.01);
+  expect(north.off).toBeLessThan(0.01);
+  expect(Math.abs(north.x - west.x)).toBeGreaterThan(0.3);
 });

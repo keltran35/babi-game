@@ -65,7 +65,6 @@ const TURN = Math.PI / 12;
 const FINE = 0.01; // small things on furniture
 const SLACK = 0.003; // touching is fine
 const EDGE = 1e-6; // rounding
-const MAX_EXTRAS = 30; // keeps draw calls inside the budget
 const EXTRA = /^x:(\d+)$/;
 const BOARD = 0.03; // thickness of a shelf board
 const FRAME = 0.1; // window frame around the glass
@@ -143,23 +142,73 @@ export class RoomItems {
     return this.total - this.level.boxes.reduce((n, b) => n + this.packed(b.id).length, 0);
   }
 
-  /** Adds a piece from the store room at a free spot near the middle, or on a wall in view. Null when full or nothing fits. */
+  /** Adds a piece from the store room at a free spot near the middle, or on a wall in view. Null when nothing fits. */
   addExtra(item: string, inView: (wall: string) => boolean = () => true): Placed | null {
     const def = this.defs.get(item);
     const extras = this.placedList.flatMap((p) => EXTRA.exec(p.uid)?.[1] ?? []).map(Number);
-    if (!def || extras.length >= MAX_EXTRAS) return null;
-    const { width: W, depth: D } = this.level.room;
-    const base = { uid: `x:${Math.max(0, ...extras) + 1}`, item, rot: 0, level: 0 };
-    const spots: Placed[] = [];
-    if (def.kind === 'wall') {
-      for (const s of this.surfaces) if (s.kind === 'wall' && inView(s.id)) for (let x = 0.4; x < s.width; x += 0.4) spots.push({ ...base, on: s.id, x, y: 1.6 });
-    } else {
-      for (let x = 0.3; x < W; x += 0.3) for (let y = 0.3; y < D; y += 0.3) spots.push({ ...base, on: 'floor', x, y });
-      spots.sort((a, b) => Math.hypot(a.x - W / 2, a.y - D / 2) - Math.hypot(b.x - W / 2, b.y - D / 2));
+    if (!def) return null;
+    const base = { uid: `x:${Math.max(0, ...extras) + 1}`, item, on: 'floor', x: 0, y: 0, rot: 0, level: 0 };
+    for (const spot of def.kind === 'wall' ? this.wallSpots(base, inView) : this.standingSpots(base, def)) {
+      const s = this.clamp(spot);
+      if (!this.fits(s)) continue;
+      this.placedList.push(s);
+      return s;
     }
-    const free = spots.map((s) => this.clamp(s)).find((s) => this.fits(s));
-    if (free) this.placedList.push(free);
-    return free ?? null;
+    return null;
+  }
+
+  /** Eye height first, then wherever there is room. */
+  private *wallSpots(base: Placed, inView: (wall: string) => boolean): Iterable<Placed> {
+    for (const y of [1.6, 2.1, 1.1, 1.85, 1.35, 2.4, 0.8, 0.5])
+      for (const s of this.surfaces) if (s.kind === 'wall' && inView(s.id)) for (let x = 0.2; x < s.width; x += 0.2) yield { ...base, on: s.id, x, y };
+  }
+
+  /** The middle of the room outwards, then the gaps between things, on top of them, and outside. */
+  private *standingSpots(base: Placed, def: ItemDef): Iterable<Placed> {
+    const { width: W, depth: D } = this.level.room;
+    const inside = { x0: 0, x1: W, y0: 0, y1: D };
+    const floor = this.blocked('floor', 0, def);
+    const grid = (a: Area, step: number, turned = false) => {
+      const [cx, cy] = [(a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2];
+      const [hx, hy] = turned ? [def.d / 2, def.w / 2] : [def.w / 2, def.d / 2];
+      const spots: Placed[] = [];
+      for (let i = a.x0 + step; i < a.x1; i += step)
+        for (let j = a.y0 + step; j < a.y1; j += step) {
+          const [x, y] = [within(i, a.x0 + hx, a.x1 - hx), within(j, a.y0 + hy, a.y1 - hy)];
+          if (!floor(x, y, hx, hy)) spots.push({ ...base, x, y, rot: turned ? Math.PI / 2 : 0 });
+        }
+      return spots.sort((p, q) => Math.hypot(p.x - cx, p.y - cy) - Math.hypot(q.x - cx, q.y - cy));
+    };
+    yield* grid(inside, 0.3);
+    yield* grid(inside, 0.1);
+    yield* grid(inside, 0.1, true);
+    if (def.kind === 'small')
+      for (const q of [...this.placedList]) {
+        const b = this.def(q);
+        for (const level of b.tops?.keys() ?? []) {
+          const taken = this.blocked(q.uid, level, def);
+          const [mx, my] = [Math.max(0, (b.w - def.w) / 2), Math.max(0, (b.d - def.d) / 2)];
+          for (let x = -mx; x <= mx; x += 0.05) for (let y = -my; y <= my; y += 0.05) if (!taken(x, y, def.w / 2, def.d / 2)) yield { ...base, on: q.uid, x, y, level };
+        }
+      }
+    if (this.yard) yield* grid(this.yard, 0.1);
+  }
+
+  /**
+   * A quick no for spots that surely overlap something, given half sizes along the axes. Searching a crowded
+   * room looks at tens of thousands of spots; only the rest are worth the exact answer of `fits`.
+   */
+  private blocked(on: string, level: number, def: ItemDef): (x: number, y: number, hx: number, hy: number) => boolean {
+    const there = this.placedList
+      .filter((q) => q.on === on && q.level === level && (on !== 'floor' || (this.def(q).kind === 'flat') === (def.kind === 'flat')))
+      .map((q) => {
+        const { w, d } = this.def(q);
+        const quarter = q.rot / (Math.PI / 2);
+        // Standing askew: the square that is inside it whichever way it is turned.
+        if (Math.abs(quarter - Math.round(quarter)) > 1e-6) return [q.x, q.y, Math.min(w, d) / 2 / Math.SQRT2, Math.min(w, d) / 2 / Math.SQRT2] as const;
+        return Math.round(quarter) % 2 ? ([q.x, q.y, d / 2, w / 2] as const) : ([q.x, q.y, w / 2, d / 2] as const);
+      });
+    return (x, y, hx, hy) => there.some((q) => Math.abs(x - q[0]) < hx + q[2] - SLACK * 2 && Math.abs(y - q[1]) < hy + q[3] - SLACK * 2);
   }
 
   has(p: Pick<Placed, 'item'>, tag: string): boolean {
@@ -275,10 +324,9 @@ export class RoomItems {
     const onItem = (p: Placed) => Number(known.has(p.on) || EXTRA.test(p.on));
     // Furniture first, so things standing on it find it.
     const order = [...s.placed].sort((a, b) => onItem(a) - onItem(b));
-    let extras = 0;
     for (const p of order) {
       const extra = EXTRA.test(p.uid);
-      if (extra ? !this.defs.has(p.item) || ++extras > MAX_EXTRAS : known.get(p.uid) !== p.item || this.stored.has(p.uid)) continue;
+      if (extra ? !this.defs.has(p.item) : known.get(p.uid) !== p.item || this.stored.has(p.uid)) continue;
       if (this.find(p.uid) || ![p.x, p.y, p.rot, p.level].every(Number.isFinite)) continue;
       if (this.supports(p)) this.placedList.push({ uid: p.uid, item: p.item, on: p.on, x: p.x, y: p.y, rot: p.rot, level: p.level, ...(typeof p.color === 'string' && HEX.test(p.color) && { color: p.color }) });
     }
@@ -414,7 +462,10 @@ export class RoomItems {
     for (const q of this.placedList) {
       if (q.uid === p.uid || q.on !== p.on || q.level !== p.level) continue;
       if (p.on === 'floor' && (this.def(q).kind === 'flat') !== (def.kind === 'flat')) continue;
-      if (overlap(me, this.rect(q))) return false;
+      const other = this.rect(q);
+      // Most things are nowhere near: rooms can hold hundreds.
+      if (Math.abs(me.x - other.x) + Math.abs(me.y - other.y) > me.w + me.h + other.w + other.h) continue;
+      if (overlap(me, other)) return false;
     }
     if (p.on === 'floor' && def.kind !== 'flat')
       for (const b of this.openBoxes()) {

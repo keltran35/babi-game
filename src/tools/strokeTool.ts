@@ -25,6 +25,8 @@ export class StrokeTool {
   color = '#ffffff';
   followPen = true;
   readonly tuning: Record<BrushId, BrushTuning> = structuredClone(DEFAULT_TUNING);
+  /** Chosen by the player, as a factor on the tuned radius. */
+  readonly size: Record<BrushId, number> = { clean: 1, paint: 1, repair: 1 };
   pose: BrushPose | null = null;
   /** Metres travelled since last read; drives sound. */
   travelled = 0;
@@ -127,7 +129,7 @@ export class StrokeTool {
   private shape(p: PointerSample): { shape: BrushShape; press: number } {
     const t = this.tuning[this.currentTool];
     const press = pressureCurve(p.pressure, t.pressureGamma, p.type === 'pen' && this.pressureSupported());
-    return { shape: brushShape(this.currentTool, t, press, p.altitude), press };
+    return { shape: brushShape(this.currentTool, { ...t, radius: t.radius * this.size[this.currentTool] }, press, p.altitude), press };
   }
 
   /** Aligns the brush across the pen's shaft. Returns false when the pen is too upright to tell. */

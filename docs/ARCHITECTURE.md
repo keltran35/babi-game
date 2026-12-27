@@ -18,7 +18,7 @@ Pointer Events → input/pointerSource → input/router → tools/strokeTool →
 ## Thêm nội dung
 
 - **Phòng:** một file `src/content/levels/*.json`, rồi thêm vào `levels/index.ts`.
-- **Đồ:** một dòng trong `catalog.json` và một mô hình trong `render/models.ts`. `tops` là độ cao các mặt để được đồ; nhiều hơn một mặt là kệ mở phía trước.
+- **Đồ:** một dòng trong `catalogPlus.json` và một mô hình trong `render/modelsHome.ts` hoặc `render/modelsPlay.ts`. Không thêm vào `catalog.json`: phòng và đơn được sinh từ file đó nên phải giữ nguyên. Giường phải có đầu giường ở phía sau (-z). `tops` là độ cao các mặt để được đồ; nhiều hơn một mặt là kệ mở phía trước.
 - **Mẫu sàn:** thêm vào **cuối** `FLOORS` trong `render/floors.ts`, vì save lưu theo số thứ tự.
 - `tests/unit/content.test.ts` kiểm tra mọi món có mô hình đúng kích thước và mọi phòng xếp được hết đồ.
 - Chỉ thêm vào cuối danh sách trong `boxes`: save nhận diện món đồ theo vị trí trong thùng.
@@ -59,6 +59,13 @@ Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt.
 - `core/melody.ts` chứa bản nhạc đã soạn và cách đệm (hàm thuần, test cấm nốt chỏi); `audio/music.ts` tải mẫu piano khi cần rồi phát. Độ vang đã nằm sẵn trong mẫu nên máy người chơi không phải tính.
 - Khung hình đầu chờ shader dựng xong ở luồng phụ; shader buổi tối dựng sau khi phòng đã hiện.
 - Ảnh "trước" được dựng lại từ dữ liệu phòng, không lưu gì thêm.
+
+## Nhiều đồ
+- `render/crowd.ts`: mọi món đồ đứng yên nằm trong bốn `BatchedMesh` (đèn hay thường, có đổ bóng hay không), nên số draw call không tăng theo số đồ. Món đang cầm hoặc đang chọn là một mesh riêng.
+- `RoomItems.addExtra` không giới hạn số món. Nó loại nhanh những chỗ chắc chắn vướng rồi mới gọi `fits`.
+- Vỏ phòng (nẹp, khung cửa sổ, mái hiên) không đổ bóng, vì tường cũng không đổ. Đồ treo tường chỉ đổ bóng trên tường có nắng.
+- `render/contact.ts`: vệt tối mềm dưới chân đồ, một draw call, bị cắt ở mép mặt đỡ.
+- Mẫu giấy và gạch chỉ được vẽ khi phòng dùng tới (`PatternArray.need`).
 
 ## Điện thoại
 - Hai bố cục trong `style.css`: máy dọc (`max-width: 500px`) và máy ngang (`max-height: 500px`). iPad không đổi, kể cả khi chia đôi màn hình; chỉ ô hẹp nhất (Slide Over) dùng bố cục máy dọc.

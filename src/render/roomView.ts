@@ -16,7 +16,11 @@ export interface Looks {
   papers: ReturnType<typeof makePaperArray>;
 }
 
-/** Builds the dollhouse and hides whichever walls stand between the camera and the room. */
+/**
+ * Builds the dollhouse and hides whichever walls stand between the camera and the room.
+ * Nothing here casts a shadow: walls let the sun through, so mouldings, window frames or awnings would draw
+ * stripes with nothing visible behind them, and those would come and go with the walls as the camera turns.
+ */
 export class RoomView {
   readonly group = new THREE.Group();
   readonly views: SurfaceView[] = [];
@@ -59,9 +63,9 @@ export class RoomView {
         const past = alongX ? WALL : 0; // these two walls close the corners
         const o = s.opening;
         const solid = o?.through ? around(-past, s.width + past, H, o) : [[-past, s.width + past, 0, H] as const];
-        g.add(this.boxes(s, plaster, solid.map(([x0, x1, y0, y1]) => [x1 - x0, y1 - y0, WALL, (x0 + x1) / 2, (y0 + y1) / 2]), -WALL - 0.002, false));
+        g.add(this.boxes(s, plaster, solid.map(([x0, x1, y0, y1]) => [x1 - x0, y1 - y0, WALL, (x0 + x1) / 2, (y0 + y1) / 2]), -WALL - 0.002));
         const foot = o ? [[0, o.x], [o.x + o.w, s.width]] : [[0, s.width]];
-        g.add(this.boxes(s, skirting, foot.map(([a, b]) => [b! - a!, 0.09, 0.02, (a! + b!) / 2, 0.045]), 0, false));
+        g.add(this.boxes(s, skirting, foot.map(([a, b]) => [b! - a!, 0.09, 0.02, (a! + b!) / 2, 0.045])));
         if (o) this.addOpening(level, s, g, base);
         if (level.pipes) g.add(this.pipes(s, pipe));
         if (level.cornice) g.add(this.boxes(s, wood, [[s.width, 0.05, 0.07, s.width / 2, s.height - 0.025], [s.width, 0.07, 0.035, s.width / 2, s.height - 0.085]]));
@@ -81,26 +85,24 @@ export class RoomView {
   private addOpening(level: LevelDef, s: Surface, wall: THREE.Group, cut: THREE.Material): void {
     const o = s.opening!;
     const painted = this.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-    const add = (to: THREE.Group, geometry: THREE.BufferGeometry, casts: boolean) => {
+    const add = (to: THREE.Group, geometry: THREE.BufferGeometry) => {
       const mesh = new THREE.Mesh(this.own(geometry), painted);
-      mesh.castShadow = casts;
       mesh.receiveShadow = true;
       to.add(this.onWall(s, mesh, 0, 0));
     };
-    if (!o.through) return add(wall, doorGeometry(level, o, s.width), false);
-    add(wall, frontGeometry(level, o, s.width), true);
+    if (!o.through) return add(wall, doorGeometry(level, o, s.width));
+    add(wall, frontGeometry(level, o, s.width));
     // Outside stays in view when the wall is cut away, and so does the foot of the wall, to show where the way in is.
-    add(this.group, outsideGeometry(level, outsideOf(level)!, o, s.width), false);
+    add(this.group, outsideGeometry(level, outsideOf(level)!, o, s.width));
     const past = Math.abs(s.u[0]) > 0.5 ? WALL : 0;
-    this.group.add(this.boxes(s, cut, [[-past, o.x], [o.x + o.w, s.width + past]].map(([a, b]) => [b! - a!, 0.1, WALL - 0.01, (a! + b!) / 2, 0.05]), -WALL + 0.003, false));
+    this.group.add(this.boxes(s, cut, [[-past, o.x], [o.x + o.w, s.width + past]].map(([a, b]) => [b! - a!, 0.1, WALL - 0.01, (a! + b!) / 2, 0.05]), -WALL + 0.003));
   }
 
   /** Boxes on a wall, merged into one draw call: width, height, depth, then centre along and up the wall. `out` is where their backs are. */
-  private boxes(s: Surface, material: THREE.Material, list: [w: number, h: number, d: number, x: number, y: number][], out = 0, casts = true): THREE.Mesh {
+  private boxes(s: Surface, material: THREE.Material, list: [w: number, h: number, d: number, x: number, y: number][], out = 0): THREE.Mesh {
     const parts = list.map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x - s.width / 2, y, d / 2));
     const mesh = new THREE.Mesh(this.own(mergeGeometries(parts)), material);
     parts.forEach((p) => p.dispose());
-    mesh.castShadow = casts;
     mesh.receiveShadow = true;
     return this.onWall(s, mesh, 0, out);
   }
@@ -131,7 +133,7 @@ export class RoomView {
       }
       const mesh = new THREE.Mesh(this.own(mergeGeometries(parts)), this.own(new THREE.MeshStandardMaterial({ color, roughness: 0.9 })));
       parts.forEach((p) => p.dispose());
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.receiveShadow = true;
       return this.onWall(s, mesh, 0, 0);
     });
   }
@@ -153,7 +155,6 @@ export class RoomView {
     const parts = [run(0.05, 0), run(0.028, -0.13), ...joints];
     const mesh = new THREE.Mesh(this.own(mergeGeometries(parts)), material);
     parts.forEach((p) => p.dispose());
-    mesh.castShadow = true;
     return this.onWall(s, mesh, s.height - 0.2, 0.08);
   }
 
@@ -164,7 +165,6 @@ export class RoomView {
     const bar = (w: number, h: number, x: number, y: number, d = 0.1) => {
       const b = this.box(w, h, d, wood);
       b.position.set(x, y, -0.01);
-      b.castShadow = true;
       f.add(b);
     };
     const { width: w, height: h } = s;

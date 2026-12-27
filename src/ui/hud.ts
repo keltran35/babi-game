@@ -8,11 +8,14 @@ import { FLOORS, floorCanvas } from '../render/floors';
 import { PAPERS, paperCanvas } from '../render/papers';
 import { el, loadPref, savePref } from './dom';
 import { PaintPanel } from './paintPanel';
+import { sizer } from './sizer';
+import type { Sized } from '../core/brush';
 
 export interface HudActions {
   tool(id: ToolId): void;
   color(hex: string, live: boolean): void;
   pattern(mode: LayMode, index: number): void;
+  size(tool: Sized, value: number): void;
   /** Null = the colour it came in. */
   dye(hex: string | null): void;
   hint(): void;
@@ -27,6 +30,8 @@ export interface HudActions {
   rotate(): void;
   store(): void;
   depot(): void;
+  /** The colour panel opened; the store room lies in the same place. */
+  dyeing(): void;
   home(): void;
   exportSave(): void;
   importSave(): void;
@@ -95,10 +100,18 @@ export class Hud {
     this.depotBtn = this.button(bar, '🪑', 'Kho đồ', () => act.depot());
 
     const paint = new PaintPanel(level.paints, (hex, live) => act.color(hex, live)).root;
-    const floor = this.patternPanel('tile', level.floors, (i) => [FLOORS[i]!.name, floorCanvas(i)]);
-    const paper = this.patternPanel('paper', level.papers, (i) => [PAPERS[i]!.name, paperCanvas(i)]);
-    root.append(paint, floor, paper);
-    this.panels = { paint, tile: floor, paper };
+    const floor = this.patternPanel('tile', level.floors, FLOORS.map((_, i) => i), (i) => FLOORS[i]!.name, floorCanvas);
+    const paper = this.patternPanel('paper', level.papers, PAPERS.map((_, i) => i).slice(1), (i) => PAPERS[i]!.name, paperCanvas); // 0 is the torn old one
+    const clean = el('div', 'panel slim');
+    const repair = el('div', 'panel slim');
+    this.panels = { clean, repair, paint, tile: floor, paper };
+    const percent = (v: number) => `${Math.round(v * 100)}%`;
+    clean.append(sizer('clean', 'Cỡ giẻ lau', percent, (v) => act.size('clean', v)));
+    repair.append(sizer('repair', 'Cỡ dao cạo', percent, (v) => act.size('repair', v)));
+    paint.prepend(sizer('paint', 'Cỡ con lăn', percent, (v) => act.size('paint', v)));
+    floor.prepend(sizer('tile', 'Mỗi lần lát', (v) => `${v} × ${v} ô`, (v) => act.size('tile', v)));
+    paper.prepend(sizer('paper', 'Mỗi lần dán', (v) => `${v} dải`, (v) => act.size('paper', v)));
+    root.append(...Object.values(this.panels));
 
     const held = el('div', 'held', '', root);
     this.rotateBtn = this.button(held, '🔃', 'Xoay đồ', () => act.rotate());
@@ -171,7 +184,7 @@ export class Hud {
     this.prompts = el('div', 'prompts', '', root);
     this.toastBox = el('div', 'toast', '', root);
     this.toastBox.setAttribute('role', 'status');
-    for (const box of [root, top, bar, side, paint, floor, paper]) this.watch(box);
+    for (const box of [root, top, bar, side, ...Object.values(this.panels)]) this.watch(box);
     this.setTool('hand');
     this.actions({ undo: false, redo: false, rotate: false, store: false, dye: false, depot: false });
   }
@@ -258,6 +271,11 @@ export class Hud {
     }
     this.dyePanel.root.hidden = !this.dyePanel.root.hidden;
     this.dyePanel.paint.refresh();
+    if (!this.dyePanel.root.hidden) this.act.dyeing();
+  }
+
+  closeDye(): void {
+    if (this.dyePanel) this.dyePanel.root.hidden = true;
   }
 
   actions(a: ActionState): void {
@@ -306,23 +324,41 @@ export class Hud {
     for (const [k, p] of Object.entries(this.panels)) p.hidden = k !== id;
   }
 
-  private patternPanel(mode: LayMode, indices: readonly number[], look: (i: number) => [string, HTMLCanvasElement]): HTMLElement {
-    const box = el('div', 'panel floors');
-    indices.forEach((index, i) => {
-      const [name, picture] = look(index);
-      const b = el('button', 'floor', '', box);
+  /** This room's own patterns first, then all the others. Pictures are drawn when the panel is first opened, a few at a time. */
+  private patternPanel(mode: LayMode, own: readonly number[], all: readonly number[], name: (i: number) => string, picture: (i: number) => HTMLCanvasElement): HTMLElement {
+    const box = el('div', 'panel patterns');
+    const list = el('div', 'floors', '', box);
+    const waiting: (() => void)[] = [];
+    const add = (index: number) => {
+      const b = el('button', 'floor', '', list);
       // Two repeats each way, at the sharpness of a Retina screen.
       const art = el('canvas', 'floor-art', '', b);
       art.width = art.height = 104;
-      const g = art.getContext('2d')!;
-      for (const x of [0, 52]) for (const y of [0, 52]) g.drawImage(picture, x, y, 52, 52);
-      el('span', '', name, b);
-      b.ariaPressed = String(i === 0);
+      waiting.push(() => {
+        const [g, p] = [art.getContext('2d')!, picture(index)];
+        for (const x of [0, 52]) for (const y of [0, 52]) g.drawImage(p, x, y, 52, 52);
+      });
+      el('span', '', name(index), b);
+      b.ariaPressed = String(index === own[0]);
       b.onclick = () => {
-        for (const other of box.children) other.ariaPressed = String(other === b);
+        for (const other of list.querySelectorAll('.floor')) other.ariaPressed = String(other === b);
         this.act.pattern(mode, index);
       };
+    };
+    el('strong', '', 'Hợp với phòng', list);
+    own.forEach(add);
+    el('strong', '', 'Mẫu khác', list);
+    all.filter((i) => !own.includes(i)).forEach(add);
+    const draw = () => {
+      waiting.splice(0, 4).forEach((job) => job());
+      if (waiting.length) setTimeout(draw, 16);
+    };
+    const seen = new IntersectionObserver(([e]) => {
+      if (!e!.isIntersecting) return;
+      seen.disconnect();
+      draw();
     });
+    seen.observe(box);
     return box;
   }
 

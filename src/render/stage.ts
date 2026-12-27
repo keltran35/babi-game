@@ -43,7 +43,7 @@ export class Stage {
     this.renderer.shadowMap.needsUpdate = true;
     this.scene.background = new THREE.Color();
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.radius = 4;
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
