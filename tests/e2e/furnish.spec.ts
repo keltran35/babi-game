@@ -157,7 +157,7 @@ test('hinting twice leaves litter on the floor', async ({ page }) => {
   await page.getByRole('button', { name: 'Gợi ý' }).click();
   await page.waitForTimeout(100);
   await page.getByRole('button', { name: 'Gợi ý' }).click();
-  await page.waitForTimeout(1500);
+  await still(page);
   const high = await page.evaluate(() => {
     const view = (window as unknown as { __game: { itemsView: { trash: Map<number, { position: { y: number } }> } } }).__game.itemsView;
     return Math.max(...[...view.trash.values()].map((m) => m.position.y));

@@ -130,3 +130,5 @@
 | Bảng đổi màu trên điện thoại lệch hàng, chồng lên Kho đồ | Sửa |
 | Hàm `still` trong e2e không hề chờ phòng đứng yên | Sửa; cả bộ e2e chạy lại |
 | Một lần e2e báo shader lỗi | Tiến trình đồ hoạ của Chrome bị sập trên máy thử: làm sập cố ý ra đúng thông báo đó. Game tự hồi phục, có e2e với phòng đầy đồ |
+| CI trượt 22 test sau khi `still` biết chờ thật | Sửa test: đếm khung hình thay vì giây, vì CI vẽ bằng CPU mất cả giây mỗi khung. `E2E_SOFT=1` tái hiện CI trên máy mình |
+| Một lần phòng không vẽ khung đầu tiên sau khi nhập save, lúc chạy 4 trình duyệt vẽ bằng CPU | **Chưa rõ nguyên nhân**, không tái hiện được sau hơn 80 lượt mở. `ready` trong e2e sẽ ghi trạng thái nếu gặp lại |

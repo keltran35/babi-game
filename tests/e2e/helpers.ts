@@ -4,7 +4,16 @@ import type { Game } from '../../src/game';
 export type W = Window & { __game: Game; __save: { flush(): Promise<void> } };
 export type P3 = [number, number, number]; // floor x, floor y, height
 
-export const ready = (page: Page) => page.waitForFunction(() => (window as unknown as W).__game?.stage.renderer.info.render.calls > 0);
+/** Waits for the first picture. Seen once, on an overloaded machine: a room that never drew. If it happens again, say what it was waiting for. */
+export async function ready(page: Page): Promise<void> {
+  const drawn = await page.waitForFunction(() => (window as unknown as W).__game?.stage.renderer.info.render.calls > 0, null, { timeout: process.env.CI ? 90_000 : 30_000 }).catch(() => null);
+  if (drawn) return;
+  const state = await page.evaluate(() => {
+    const g = (window as unknown as Partial<W>).__game;
+    return JSON.stringify({ page: document.readyState, visible: document.visibilityState, game: !!g, shaders: g?.stage.prepared, lost: g?.stage.renderer.getContext().isContextLost() });
+  });
+  throw new Error(`the room was never drawn: ${state}`);
+}
 
 /** Drags the pen through points in room space. */
 export const drag = (page: Page, points: P3[]) =>
@@ -32,10 +41,9 @@ export const still = (page: Page) =>
   page.evaluate(async () => {
     // The loop lives here: waitForFunction takes the promise of an async check for a yes, and never waits.
     const info = (window as unknown as W).__game.stage.renderer.info.render;
-    const end = performance.now() + 15_000;
-    // Count display frames, not time: on a busy machine one frame can take longer than any fixed wait.
-    for (let quiet = 0, at = info.frame; quiet < 12; ) {
-      if (performance.now() > end) throw new Error('the room never came to rest');
+    // Count display frames, not time: CI needs a second for one. Everything the game animates is over well within 600.
+    for (let quiet = 0, n = 0, at = info.frame; quiet < 12; n++) {
+      if (n > 600) throw new Error('the room never came to rest');
       await new Promise((r) => requestAnimationFrame(r));
       quiet = info.frame === at ? quiet + 1 : 0;
       at = info.frame;
