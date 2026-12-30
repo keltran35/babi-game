@@ -77,10 +77,12 @@ export class Hud {
   private readonly timeBtn: HTMLButtonElement;
   private readonly cheer: HTMLDivElement;
   private cheerTimer = 0;
+  private readonly cheers: string[] = [];
+  private finishedBox: HTMLElement | null = null;
   private readonly prompts: HTMLDivElement;
   private readonly toastBox: HTMLDivElement;
   private toastTimer = 0;
-  private waiting: string | null = null;
+  private readonly waiting: string[] = [];
   private current: ToolId = 'hand';
 
   constructor(private readonly root: HTMLElement, private readonly level: LevelDef, private readonly act: HudActions) {
@@ -184,6 +186,10 @@ export class Hud {
     this.prompts = el('div', 'prompts', '', root);
     this.toastBox = el('div', 'toast', '', root);
     this.toastBox.setAttribute('role', 'status');
+    root.addEventListener('click', (e) => {
+      const button = (e.target as Element).closest('button');
+      if (button && !this.finishedBox?.contains(button)) this.closeFinished();
+    }, true);
     for (const box of [root, top, bar, side, ...Object.values(this.panels)]) this.watch(box);
     this.setTool('hand');
     this.actions({ undo: false, redo: false, rotate: false, store: false, dye: false, depot: false });
@@ -253,10 +259,47 @@ export class Hud {
 
   /** A granted wish gets its own bubble, so step messages cannot hide it. */
   celebrate(text: string): void {
-    clearTimeout(this.cheerTimer);
-    this.cheer.textContent = `❤️ ${text}`;
-    this.cheer.classList.add('on');
-    this.cheerTimer = window.setTimeout(() => this.cheer.classList.remove('on'), 3600);
+    this.cheers.push(text);
+    if (!this.cheerTimer) this.nextCheer();
+  }
+
+  /** One after the other, so each can be read. */
+  private nextCheer(): void {
+    const text = this.finishedBox ? undefined : this.cheers.shift(); // the card lies over the bubble
+    this.cheer.classList.toggle('on', text !== undefined);
+    if (text !== undefined) this.cheer.textContent = text;
+    this.cheerTimer = text === undefined ? 0 : window.setTimeout(() => this.nextCheer(), 3600);
+  }
+
+  /** Praise for a finished room. Stays until the player picks something, here or on any other button. */
+  finished(title: string, text: string): void {
+    if (this.cheerTimer) {
+      // Whatever was being said is said again afterwards.
+      this.cheers.unshift(this.cheer.textContent);
+      clearTimeout(this.cheerTimer);
+    }
+    const box = (this.finishedBox = el('div', 'finished'));
+    this.nextCheer();
+    this.prompts.prepend(box);
+    el('strong', '', `🎉 ${title}`, box);
+    el('p', '', text, box);
+    const row = el('div', 'finished-row', '', box);
+    const choice = (label: string, run: () => void) => {
+      el('button', '', label, row).onclick = () => {
+        this.closeFinished();
+        run();
+      };
+    };
+    choice('Trang trí tiếp', () => {});
+    choice('Chụp ảnh', () => this.act.photo());
+    choice('Chọn phòng khác', () => this.act.home());
+  }
+
+  private closeFinished(): void {
+    if (!this.finishedBox) return;
+    this.finishedBox.remove();
+    this.finishedBox = null;
+    if (!this.cheerTimer) this.nextCheer();
   }
 
   private toggleDye(): void {
@@ -305,15 +348,14 @@ export class Hud {
     this.toastBox.classList.add('on');
     this.toastTimer = window.setTimeout(() => {
       this.toastBox.classList.remove('on');
-      const next = this.waiting;
-      this.waiting = null;
+      const next = this.waiting.shift();
       if (next) this.toast(next);
     }, 2800);
   }
 
   /** For news that has nothing to do with the room: never covers what the game is telling the player. */
   aside(text: string): void {
-    if (this.toastBox.classList.contains('on')) this.waiting = text;
+    if (this.toastBox.classList.contains('on')) this.waiting.push(text);
     else this.toast(text);
   }
 

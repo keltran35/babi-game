@@ -67,6 +67,9 @@ Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt.
 - `render/contact.ts`: vệt tối mềm dưới chân đồ, một draw call, bị cắt ở mép mặt đỡ.
 - Mẫu giấy và gạch chỉ được vẽ khi phòng dùng tới (`PatternArray.need`).
 
+## Chuỗi ngày
+Luật ở `core/streak.ts` (hàm thuần), đồng hồ và lưu trữ ở `save/playTime.ts` (`localStorage`, khoá `babi.streak`), lời văn ở `ui/praise.ts`. Mỗi 5 giây đọc lại rồi mới cộng, nên hai tab không ghi đè nhau. Không nằm trong file save xuất ra.
+
 ## Điện thoại
 - Hai bố cục trong `style.css`: máy dọc (`max-width: 500px`) và máy ngang (`max-height: 500px`). iPad không đổi, kể cả khi chia đôi màn hình; chỉ ô hẹp nhất (Slide Over) dùng bố cục máy dọc.
 - `Hud.arrange()` đo phần màn hình còn trống mỗi khi khay mở, đóng hay đổi cỡ, rồi `Stage.aim()` dời và thu nhỏ phòng cho vừa. Không dời giữa lúc đang kéo nét.

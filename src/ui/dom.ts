@@ -6,8 +6,12 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, t
   return n;
 };
 
-// Storage throws when the browser blocks site data; the game must still run.
+// Storage throws when it is full or the browser blocks site data; the game must still run.
+/** What could not be stored: remembered until the page is closed. */
+const unsaved = new Map<string, string>();
+
 export function loadPref(key: string): string | null {
+  if (unsaved.has(key)) return unsaved.get(key)!;
   try {
     return localStorage.getItem(key);
   } catch {
@@ -18,7 +22,8 @@ export function loadPref(key: string): string | null {
 export function savePref(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
+    unsaved.delete(key);
   } catch {
-    // Not remembered, nothing else to do.
+    unsaved.set(key, value);
   }
 }

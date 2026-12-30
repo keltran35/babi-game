@@ -9,6 +9,7 @@
 - [ ] **M5 Mỹ thuật, âm thanh**: ánh sáng sáng/chiều/tối, đèn sáng được, hiệu ứng hạt, SFX theo chất liệu, nhạc nền, ảnh trước/sau. *Chờ duyệt*
 - [x] **M5b Điện thoại**: bố cục dọc và ngang, phóng to vào chỗ hai ngón
 - [x] **M5c Thoả sức decor**: kho đồ không giới hạn, 168 món mới theo chủ đề, 59 mẫu giấy và gạch mới, chỉnh cỡ dụng cụ, sửa bóng đổ
+- [ ] **M5d Dễ chịu cho người tự kỷ**: chuỗi ngày 15 phút, thẻ khen khi xong phòng, lời động viên khi lỡ ngày. *Các tính năng khác đang chờ chọn*
 - [ ] **M6 Phát hành**: onboarding, hướng dẫn cài trên iPad, thử trên iPad thật (bản web đã lên GitHub Pages)
 
 M4 chen vào theo phản hồi sau M3: chơi vẫn hết quá nhanh, cần thứ giữ chân hàng giờ.
