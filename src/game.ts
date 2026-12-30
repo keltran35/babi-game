@@ -1,7 +1,7 @@
 import type { Sized } from './core/brush';
 import { Channel } from './core/surfaceMask';
 import { extentOf } from './core/openings';
-import { FINISH_AT, buildSurfaces, hitPlane, pickSurface, type LevelDef, type Surface, type Vec3 } from './core/room';
+import { hexToRgb, FINISH_AT, buildSurfaces, hitPlane, pickSurface, type LevelDef, type Surface, type Vec3 } from './core/room';
 import { RoomItems, type ItemDef, type ItemsSnapshot } from './core/items';
 import { makeWishes, type Wish } from './core/wishes';
 import { lenders, wishCount } from './content/levels';
@@ -37,6 +37,9 @@ export type Notice = Refusal | LayRefusal | 'no-room' | 'pull-from-box';
 const STEPS: readonly Step[] = ['trash', 'repair', 'clean', 'paint', 'floor', 'furnish', 'done'];
 export const STEP_TOOL: Record<Step, ToolId> = { trash: 'hand', repair: 'repair', clean: 'clean', paint: 'paint', floor: 'tile', furnish: 'hand', done: 'hand' };
 
+/** What the game can do for a player who does not feel like it. */
+export type Chore = Exclude<Step, 'furnish' | 'done'>;
+
 export type Progress = Record<Exclude<Step, 'done'>, number>;
 
 export interface GameEvents {
@@ -49,7 +52,7 @@ export interface GameEvents {
   wish(wish: Wish): void;
   penDetected(): void;
   /** Undo availability or selection changed. */
-  actions(a: { undo: boolean; redo: boolean; rotate: boolean; store: boolean; dye: boolean; depot: boolean }): void;
+  actions(a: { undo: boolean; redo: boolean; rotate: boolean; store: boolean; dye: boolean; depot: boolean; help: boolean }): void;
   /** Something worth saving changed; no id = items only. */
   dirty(surfaceId?: string): void;
 }
@@ -76,6 +79,10 @@ export class Game {
   /** Ids of wishes that came true. */
   readonly granted = new Set<string>();
   tool: ToolId = 'hand';
+  /** Steps left to the game, all or in part. */
+  helped: ReadonlySet<Step> = new Set();
+  /** Steps the player took back by undoing the game's help: not to be done for them again unless they ask. */
+  own: ReadonlySet<Step> = new Set();
   /** Milliseconds of input + mask work in the last frame that had any. */
   inputMs = 0;
 
@@ -197,6 +204,7 @@ export class Game {
     this.stage.onShown = () => {
       this.warmLamps();
       this.sfx.prepare();
+      setTimeout(() => this.itemsView.expectBoxes(), 300);
     };
     this.stage.onFrame = (dt) => this.frame(dt);
     this.emitProgress();
@@ -351,7 +359,7 @@ export class Game {
   captureMeta(): MetaSave {
     return {
       schemaVersion: SCHEMA_VERSION, levelId: this.level.id, savedAt: Date.now(),
-      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb, wishes: [...this.granted], ...(this.sound && { sound: true }), ...(this.time !== 'day' && { time: this.time }),
+      items: this.hand.settled, delivered: this.items.delivered, progress: this.overall(), thumb: this.thumb, wishes: [...this.granted], ...(this.helped.size && { helped: [...this.helped] }), ...(this.own.size && { own: [...this.own] }), ...(this.sound && { sound: true }), ...(this.time !== 'day' && { time: this.time }),
     };
   }
 
@@ -380,6 +388,9 @@ export class Game {
     this.thumb = saved.meta.thumb;
     if (saved.meta.time && TIMES.includes(saved.meta.time)) this.time = saved.meta.time;
     this.items.delivered = saved.meta.delivered;
+    const steps = (list: unknown) => new Set(STEPS.filter((s) => Array.isArray(list) && list.includes(s)));
+    this.helped = steps(saved.meta.helped);
+    this.own = steps(saved.meta.own);
     this.items.restore(saved.meta.items);
     this.items.clearDoorway();
     // Saved between finishing the last wall and the delivery.
@@ -454,6 +465,68 @@ export class Game {
       this.on.dirty();
     });
     this.on.dirty();
+    this.advance();
+    this.checkWishes();
+    this.emitProgress();
+    this.emitActions();
+  }
+
+  /** Steps up to and including `last` that are not finished. */
+  choresUntil(last: Chore): Chore[] {
+    const todo: Record<Chore, boolean> = {
+      trash: this.items.trash.length > 0,
+      repair: this.surfaces.some((s) => !s.repairDone),
+      clean: this.surfaces.some((s) => !s.cleanDone),
+      paint: this.surfaces.some((s) => s.kind === 'wall' && !s.paintDone),
+      floor: this.level.mustLayFloor === true && !this.floor.paintDone,
+    };
+    return (Object.keys(todo) as Chore[]).slice(0, STEPS.indexOf(last) + 1).filter((c) => todo[c]);
+  }
+
+  /** Does the unfinished steps up to and including `last`, keeping whatever the player has done. One undo step. */
+  assist(last: Chore): void {
+    const chores = this.choresUntil(last);
+    if (!chores.length || this.gesture) return;
+    const state = () => ({ surfaces: this.surfaces.map(captureSurface), items: this.items.snapshot(), delivered: this.items.delivered, helped: this.helped, own: this.own });
+    this.surfaces.forEach((s) => this.finishNow(s));
+    let other = { ...state(), own: new Set<Step>([...this.own, ...chores]) as ReadonlySet<Step> };
+    if (chores.includes('trash')) this.items.sweep([0, 0], [0, 0], Infinity);
+    for (const s of this.surfaces) {
+      if (chores.includes('repair') && !s.repairDone) s.repairDone = s.mask.settle(Channel.Damage, 255);
+      if (chores.includes('clean') && !s.cleanDone) s.cleanDone = s.mask.settle(Channel.Dirt, 255);
+      if (chores.includes('paint') && s.kind === 'wall' && !s.paintDone) {
+        if (s.mask.paintProgress() > 0) s.mask.closeGaps(); // carries on with the player's own paint or paper
+        else {
+          s.paint ??= hexToRgb(this.brush.color);
+          s.mask.settle(Channel.Paint, 255);
+        }
+        s.paintDone = true;
+      }
+    }
+    if (chores.includes('floor')) {
+      this.floor.mask.layRest(this.layer.pattern.tile);
+      this.floor.paintDone = true;
+    }
+    this.helped = new Set([...this.helped, ...chores]);
+    this.own = new Set([...this.own].filter((s) => !chores.some((c) => c === s)));
+    const changed = () => this.surfaces.forEach((s) => this.on.dirty(s.id));
+    this.history.push(() => {
+      this.surfaces.forEach((s) => this.finishNow(s));
+      const now = state();
+      this.surfaces.forEach((s, i) => restoreSurface(s, other.surfaces[i]!));
+      this.items.delivered = other.delivered;
+      this.items.restore(other.items);
+      this.helped = other.helped;
+      this.own = other.own;
+      other = now;
+      this.hand.select(null);
+      changed();
+    });
+    this.dyeing = null;
+    this.hand.select(null);
+    changed();
+    this.sfx.chime();
+    this.stage.invalidate(true);
     this.advance();
     this.checkWishes();
     this.emitProgress();
@@ -728,6 +801,7 @@ export class Game {
     const { delivered } = this.items;
     this.on.actions({
       undo: this.history.canUndo, redo: this.history.canRedo,
+      help: this.step !== 'furnish' && this.step !== 'done',
       rotate: holding && this.hand.canRotate(), store: holding && delivered, dye: holding, depot: delivered,
     });
   }

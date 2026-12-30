@@ -37,6 +37,10 @@ export interface MetaSave {
   sound?: boolean;
   /** Ids of the owner's wishes that came true; each is worth one heart. */
   wishes: string[];
+  /** Steps the game did for the player, who is not praised for those. */
+  helped?: string[];
+  /** Steps the player took back from the game, to do them by hand. */
+  own?: string[];
 }
 
 export interface SaveData {

@@ -41,7 +41,8 @@ Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt
 ## Không khí
 - **Giờ trong ngày:** một nút đổi Ban ngày → Hoàng hôn → Buổi tối, mỗi phòng nhớ giờ của mình. Đèn người chơi đặt vào phòng tự sáng khi trời tối.
 - **Phản hồi:** bọt khi lau, vụn vữa khi trét, giọt sơn đúng màu đang lăn, bụi khi đồ chạm sàn, lấp lánh khi xong một mặt, tim khi đạt nguyện vọng, giấy màu khi xong phòng.
-- **Âm thanh:** đồ gỗ, vải, kim loại, gốm, giấy, cây có tiếng đặt riêng. Nhạc và tiếng tắt riêng được.
+- **Âm thanh:** đồ gỗ, vải, kim loại, gốm, giấy, cây có tiếng đặt riêng. Nhạc và tiếng tắt riêng được; nhạc, tiếng cọ, tiếng đồ vật, tiếng báo và tiếng nền có âm lượng riêng.
+- **Tiếng nền:** mưa, sóng biển, ồn trắng hoặc ồn nâu, phát đều, không có tiếng bất ngờ. Mặc định tắt.
 - **Nhạc nền:** 4 bản piano chậm, êm, soạn riêng cho game, chơi bằng mẫu piano thật; mỗi phòng mở đầu bằng một bản khác nhau, phòng Việt mở đầu bằng "Bến sông" (ngũ cung). Buổi tối chơi chậm hơn. Giữa hai bản có quãng nghỉ.
 - **Ảnh:** chụp căn phòng, đặt cạnh ảnh lúc mới nhận, lưu thành JPG.
 
@@ -49,7 +50,10 @@ Sáu phòng riêng: tạp hoá, tiệm phở, cà phê cóc, xe bánh mì, hớt
 Một bức tường có thể sơn bao nhiêu màu tuỳ thích, hoặc phối sơn với giấy dán. Tường xong khi 95% đã có màu nào đó; chỗ sót tự lấy màu của phần sơn gần nhất. Đổi ý sơn lại một tường đã xong không làm mất tiến độ.
 
 ## Kho đồ và dụng cụ
-- Kho đồ mở ngay khi thùng đồ tới, lấy bao nhiêu món cũng được, miễn còn chỗ đặt. Đồ xếp theo chủ đề (ấm cúng, bếp, sân vườn, góc làm việc, phòng bé, thú cưng, tranh, giải trí, lễ hội), sau đó theo phong cách.
+- Kho đồ mở ngay khi thùng đồ tới, lấy bao nhiêu món cũng được, miễn còn chỗ đặt. Đồ xếp theo loại (ghế, bàn, giường, đèn, cây cối…), mỗi món chỉ nằm ở đúng một mục: cây nào cũng ở "Cây cối & hoa", dù thuộc bộ nào.
+- Lọc được theo phong cách, vì nguyện vọng có lúc xin "đồ phong cách X". Sắp được theo bộ, màu, kích cỡ hoặc tên.
+- Chạm ☆ để đánh dấu món yêu thích; mục "Yêu thích" chỉ là lối tắt, món đồ vẫn nằm ở mục của nó.
+- **Sổ sưu tầm** ở menu ghi lại những món đã từng dùng. Không có phần thưởng khi đủ bộ, không món nào hết hạn.
 - Giẻ lau, dao cạo và con lăn chỉnh được từ 40% đến 250%. Gạch lát 1×1 đến 4×4 ô, giấy dán 1 đến 4 dải mỗi lần. Cỡ được nhớ cho lần sau.
 - Mọi mẫu giấy và gạch dùng được ở mọi phòng; mẫu hợp với phòng xếp trước.
 
@@ -57,6 +61,7 @@ Một bức tường có thể sơn bao nhiêu màu tuỳ thích, hoặc phối 
 Game làm cho người đa dạng thần kinh, nhất là người tự kỷ: dễ đoán, nói thẳng nghĩa, không thúc ép, không trách.
 - **Xong phòng:** một thẻ khen nêu đúng việc người chơi đã làm (nhặt bao nhiêu rác, xếp bao nhiêu món). Thẻ không tự biến mất; bấm nút nào cũng đóng được. Cùng một phòng luôn khen cùng một câu.
 - **Chuỗi ngày:** đủ 15 phút trong phòng là được một ngày, cộng dồn nhiều lần chơi. Ngồi ngắm vẫn tính, bỏ máy đó quá 2 phút thì không. Ngày đổi lúc nửa đêm giờ địa phương.
+- **Chọn việc để làm:** nút "Làm giúp" trong phòng làm hộ bước đang dở hoặc đưa thẳng tới phần trang trí. Ở menu, "Cách chơi" tắt được từng việc cho mọi phòng. Phần người chơi đã làm luôn được giữ, và Hoàn tác trả lại việc để tự làm; việc đã lấy lại thì game không tự làm nữa. Lời khen chỉ kể việc người chơi tự làm.
 - **Lỡ một ngày:** menu nói "không sao cả, mình cùng chơi lại nhé". Tổng số ngày đã chơi không bao giờ giảm. Không có thông báo nhắc, không đếm ngược trong phòng, không phần thưởng nào bị mất.
 - Ai thấy chuỗi ngày gây áp lực thì ẩn được; ẩn rồi thì trong phòng cũng không nhắc.
 

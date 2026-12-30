@@ -113,8 +113,8 @@ test('books line up on a shelf; the store room adds and removes pieces', async (
   await drag(page, [await box(page, last), [2.6, 1.6, 0]]);
   const n = (await placed(page)).length;
   await page.getByRole('button', { name: 'Kho đồ' }).click();
-  await page.getByRole('button', { name: 'Minimal' }).click();
-  await page.getByRole('button', { name: 'Đệm ngồi' }).click();
+  await page.getByRole('button', { name: 'Ghế & sofa' }).click();
+  await page.getByRole('button', { name: 'Đệm ngồi', exact: true }).click();
   await still(page);
   await page.screenshot({ path: info.outputPath('depot.png') });
   expect(await placed(page)).toHaveLength(n + 1);
@@ -277,7 +277,7 @@ test('the store room is open while boxes are left, and hundreds of pieces stay i
   await page.getByRole('button', { name: 'Tay', exact: true }).click();
   await page.getByRole('button', { name: 'Kho đồ' }).click();
   await page.getByRole('button', { name: 'Thú cưng' }).click();
-  for (const cat of ['Mèo cam', 'Mèo xám', 'Mèo cam']) await page.getByRole('button', { name: cat }).click();
+  for (const cat of ['Mèo cam', 'Mèo xám', 'Mèo cam']) await page.getByRole('button', { name: cat, exact: true }).click();
   expect((await placed(page)).map((p) => p.item)).toEqual(['p-cat-orange', 'p-cat-grey', 'p-cat-orange']);
   await still(page);
   const calls = await page.evaluate(() => {

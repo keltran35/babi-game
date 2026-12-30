@@ -9,7 +9,7 @@
 - [ ] **M5 Mỹ thuật, âm thanh**: ánh sáng sáng/chiều/tối, đèn sáng được, hiệu ứng hạt, SFX theo chất liệu, nhạc nền, ảnh trước/sau. *Chờ duyệt*
 - [x] **M5b Điện thoại**: bố cục dọc và ngang, phóng to vào chỗ hai ngón
 - [x] **M5c Thoả sức decor**: kho đồ không giới hạn, 168 món mới theo chủ đề, 59 mẫu giấy và gạch mới, chỉnh cỡ dụng cụ, sửa bóng đổ
-- [ ] **M5d Dễ chịu cho người tự kỷ**: chuỗi ngày 15 phút, thẻ khen khi xong phòng, lời động viên khi lỡ ngày. *Các tính năng khác đang chờ chọn*
+- [ ] **M5d Dễ chịu cho người tự kỷ**: chuỗi ngày 15 phút, thẻ khen khi xong phòng, lời động viên khi lỡ ngày; âm lượng từng loại tiếng và tiếng nền; làm giúp từng bước hoặc vào thẳng trang trí; kho đồ theo loại, yêu thích, sắp xếp, sổ sưu tầm. *Còn chờ chọn: chế độ dịu, danh sách bước, góc nghỉ, chữ dễ đọc, nhắc nghỉ nhẹ*
 - [ ] **M6 Phát hành**: onboarding, hướng dẫn cài trên iPad, thử trên iPad thật (bản web đã lên GitHub Pages)
 
 M4 chen vào theo phản hồi sau M3: chơi vẫn hết quá nhanh, cần thứ giữ chân hàng giờ.
@@ -20,7 +20,7 @@ M4 chen vào theo phản hồi sau M3: chơi vẫn hết quá nhanh, cần thứ
 - Thêm quán: tiệm chè, sửa xe, may áo dài, sạp hoa, bún chả
 - Thêm việc: sửa đồ hỏng, thay cửa sổ, đi dây đèn, trồng cây
 - Đơn nhiều phòng: cả một căn hộ
-- Đơn đặc biệt theo mùa, sổ sưu tầm
+- Đơn đặc biệt theo mùa
 - Lát cả sàn bằng một nút sau khi đã lát xong một lần
 - Đồ tự quay lưng vào tường khi lại gần
 - Cảnh báo khi mở game ở hai tab cùng lúc

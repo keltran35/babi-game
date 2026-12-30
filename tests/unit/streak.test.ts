@@ -57,8 +57,14 @@ describe('days in a row', () => {
 
 it('praise names what was done in every room', () => {
   for (const l of LEVELS) {
-    const { title, text } = roomPraise(l, 4, 2);
+    const { title, text } = roomPraise(l, 4, 2, new Set());
     expect(title).toContain(l.name);
     expect(text).toMatch(/nhặt \d+ mẩu rác, làm mới 4 bức tường.* và xếp \d+ món đồ\. Phòng này đã có 2 ❤️/);
   }
+});
+
+it('praise leaves out what the game did', () => {
+  const l = LEVELS.find((x) => x.mustLayFloor)!;
+  expect(roomPraise(l, 4, 0, new Set(['paint', 'floor'])).text).toMatch(/^Bạn đã nhặt \d+ mẩu rác và xếp \d+ món đồ\. /);
+  expect(roomPraise(l, 4, 0, new Set(['trash', 'repair', 'clean', 'paint', 'floor'])).text).toMatch(/^Bạn đã xếp \d+ món đồ\. /);
 });

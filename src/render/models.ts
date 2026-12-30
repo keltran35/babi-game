@@ -319,11 +319,10 @@ export function itemGeometry(id: string): THREE.BufferGeometry {
   return g.translate(-(min.x + max.x) / 2, wall ? -(min.y + max.y) / 2 : -min.y, wall ? -min.z : -(min.z + max.z) / 2);
 }
 
-/** Copy of a model with its main colour, and shades of it, replaced. */
-export function dyeGeometry(g: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
-  const out = g.clone();
-  const pos = out.getAttribute('position');
-  const col = out.getAttribute('color');
+/** A vertex of the colour that covers most of a model. */
+function mainVertex(g: THREE.BufferGeometry): number {
+  const pos = g.getAttribute('position');
+  const col = g.getAttribute('color');
   const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const area = new Map<string, { sum: number; at: number }>();
   for (let i = 0; i < pos.count; i += 3) {
@@ -335,7 +334,18 @@ export function dyeGeometry(g: THREE.BufferGeometry, hex: string): THREE.BufferG
     e.sum += b.cross(c).length();
     area.set(key, e);
   }
-  const main = [...area.values()].reduce((x, y) => (y.sum > x.sum ? y : x)).at;
+  return [...area.values()].reduce((x, y) => (y.sum > x.sum ? y : x)).at;
+}
+
+export function mainColour(g: THREE.BufferGeometry): string {
+  return `#${new THREE.Color().fromBufferAttribute(g.getAttribute('color') as THREE.BufferAttribute, mainVertex(g)).getHexString()}`;
+}
+
+/** Copy of a model with its main colour, and shades of it, replaced. */
+export function dyeGeometry(g: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
+  const out = g.clone();
+  const col = out.getAttribute('color');
+  const main = mainVertex(out);
   const lum = (i: number) => col.getX(i) * 0.3 + col.getY(i) * 0.6 + col.getZ(i) * 0.1 + 1e-4;
   const l0 = lum(main);
   const tint = (i: number) => [col.getX(i) / lum(i), col.getY(i) / lum(i), col.getZ(i) / lum(i)] as const;

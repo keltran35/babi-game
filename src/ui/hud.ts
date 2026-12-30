@@ -8,10 +8,11 @@ import { FLOORS, floorCanvas } from '../render/floors';
 import { PAPERS, paperCanvas } from '../render/papers';
 import { el, loadPref, savePref } from './dom';
 import { PaintPanel } from './paintPanel';
+import { showMixer, type MixerActions } from './mixer';
 import { sizer } from './sizer';
 import type { Sized } from '../core/brush';
 
-export interface HudActions {
+export interface HudActions extends MixerActions {
   tool(id: ToolId): void;
   color(hex: string, live: boolean): void;
   pattern(mode: LayMode, index: number): void;
@@ -30,6 +31,8 @@ export interface HudActions {
   rotate(): void;
   store(): void;
   depot(): void;
+  /** The player would rather not do this step. */
+  help(): void;
   /** The colour panel opened; the store room lies in the same place. */
   dyeing(): void;
   home(): void;
@@ -45,6 +48,8 @@ export interface ActionState {
   store: boolean;
   dye: boolean;
   depot: boolean;
+  /** The current step is one the game can do. */
+  help: boolean;
 }
 
 /** The same phone layouts as in style.css. */
@@ -70,6 +75,7 @@ export class Hud {
   private readonly rotateBtn: HTMLButtonElement;
   private readonly storeBtn: HTMLButtonElement;
   private readonly depotBtn: HTMLButtonElement;
+  private readonly helpBtn: HTMLButtonElement;
   private readonly dyeBtn: HTMLButtonElement;
   private dyePanel: { root: HTMLElement; paint: PaintPanel } | null = null;
   private readonly wishBox: HTMLDivElement;
@@ -78,7 +84,8 @@ export class Hud {
   private readonly cheer: HTMLDivElement;
   private cheerTimer = 0;
   private readonly cheers: string[] = [];
-  private finishedBox: HTMLElement | null = null;
+  private mixer: HTMLElement | null = null;
+  private card: HTMLElement | null = null;
   private readonly prompts: HTMLDivElement;
   private readonly toastBox: HTMLDivElement;
   private toastTimer = 0;
@@ -99,6 +106,7 @@ export class Hud {
     this.toolButton(bar, 'paper', '📜', 'Giấy dán');
     this.toolButton(bar, 'tile', '🧱', 'Lát sàn');
     this.button(bar, '💡', 'Gợi ý', () => act.hint());
+    this.helpBtn = this.button(bar, '⏭️', 'Làm giúp', () => act.help());
     this.depotBtn = this.button(bar, '🪑', 'Kho đồ', () => act.depot());
 
     const paint = new PaintPanel(level.paints, (hex, live) => act.color(hex, live)).root;
@@ -158,6 +166,11 @@ export class Hud {
       mute.ariaPressed = 'true';
       mute.firstElementChild!.textContent = '🔇';
     }
+    this.button(menu, '🎚️', 'Âm lượng', () => {
+      gear.click();
+      this.mixer?.remove();
+      this.mixer = showMixer(root, { muted: soundPrefs().muted, music: !soundPrefs().music }, act);
+    });
     this.button(menu, '↔️', 'Đổi bên', () => {
       root.dataset.hand = root.dataset.hand === 'left' ? 'right' : 'left';
       savePref(HAND_KEY, root.dataset.hand);
@@ -188,11 +201,11 @@ export class Hud {
     this.toastBox.setAttribute('role', 'status');
     root.addEventListener('click', (e) => {
       const button = (e.target as Element).closest('button');
-      if (button && !this.finishedBox?.contains(button)) this.closeFinished();
+      if (button && !this.card?.contains(button)) this.closeCard();
     }, true);
     for (const box of [root, top, bar, side, ...Object.values(this.panels)]) this.watch(box);
     this.setTool('hand');
-    this.actions({ undo: false, redo: false, rotate: false, store: false, dye: false, depot: false });
+    this.actions({ undo: false, redo: false, rotate: false, store: false, dye: false, depot: false, help: true });
   }
 
   /** Phones have no room to spare: everything that opens at an edge moves the room, and the messages, out of its way. */
@@ -265,40 +278,42 @@ export class Hud {
 
   /** One after the other, so each can be read. */
   private nextCheer(): void {
-    const text = this.finishedBox ? undefined : this.cheers.shift(); // the card lies over the bubble
+    const text = this.card ? undefined : this.cheers.shift(); // the card lies over the bubble
     this.cheer.classList.toggle('on', text !== undefined);
     if (text !== undefined) this.cheer.textContent = text;
     this.cheerTimer = text === undefined ? 0 : window.setTimeout(() => this.nextCheer(), 3600);
   }
 
-  /** Praise for a finished room. Stays until the player picks something, here or on any other button. */
+  /** Praise for a finished room. */
   finished(title: string, text: string): void {
+    this.ask(`🎉 ${title}`, text, [['Trang trí tiếp', () => {}], ['Chụp ảnh', () => this.act.photo()], ['Chọn phòng khác', () => this.act.home()]]);
+  }
+
+  /** A card that stays until the player picks something, here or on any other button. */
+  ask(title: string, text: string, choices: readonly (readonly [string, () => void])[]): void {
+    this.closeCard();
     if (this.cheerTimer) {
       // Whatever was being said is said again afterwards.
       this.cheers.unshift(this.cheer.textContent);
       clearTimeout(this.cheerTimer);
     }
-    const box = (this.finishedBox = el('div', 'finished'));
+    const box = (this.card = el('div', 'finished'));
     this.nextCheer();
     this.prompts.prepend(box);
-    el('strong', '', `🎉 ${title}`, box);
+    el('strong', '', title, box);
     el('p', '', text, box);
     const row = el('div', 'finished-row', '', box);
-    const choice = (label: string, run: () => void) => {
+    for (const [label, run] of choices)
       el('button', '', label, row).onclick = () => {
-        this.closeFinished();
+        this.closeCard();
         run();
       };
-    };
-    choice('Trang trí tiếp', () => {});
-    choice('Chụp ảnh', () => this.act.photo());
-    choice('Chọn phòng khác', () => this.act.home());
   }
 
-  private closeFinished(): void {
-    if (!this.finishedBox) return;
-    this.finishedBox.remove();
-    this.finishedBox = null;
+  private closeCard(): void {
+    if (!this.card) return;
+    this.card.remove();
+    this.card = null;
     if (!this.cheerTimer) this.nextCheer();
   }
 
@@ -329,6 +344,8 @@ export class Hud {
     this.dyeBtn.hidden = !a.dye;
     if (!a.dye && this.dyePanel) this.dyePanel.root.hidden = true;
     this.depotBtn.hidden = !a.depot;
+    this.helpBtn.hidden = !a.help;
+    this.root.classList.toggle('crowded', a.depot && a.help); // only after undoing past the delivery
   }
 
   /** Stays until answered; separate from toasts so they cannot replace it. */
@@ -362,6 +379,7 @@ export class Hud {
   /** Reflects the active tool without triggering it. */
   setTool(id: ToolId): void {
     this.current = id;
+    this.closeCard(); // it was about the step before
     for (const [k, b] of this.tools) b.ariaPressed = String(k === id);
     for (const [k, p] of Object.entries(this.panels)) p.hidden = k !== id;
   }

@@ -5,6 +5,7 @@ import { Music } from '../../src/audio/music';
 import catalog from '../../src/content/catalog.json';
 import type { ItemDef } from '../../src/core/items';
 import { PIECES, bar, chordTones, played, type Note } from '../../src/core/melody';
+import { AMBIENCES, makeAmbience, type Ambience } from '../../src/core/ambience';
 import { Particles } from '../../src/render/particles';
 import * as THREE from 'three';
 
@@ -13,6 +14,35 @@ const pitchOf = (key: string) => ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })
 
 const gap = (a: Note, b: Note) => Math.abs(a.pitch - b.pitch);
 const overlap = (a: Note, b: Note) => Math.min(a.at + a.length, b.at + b.length) - Math.max(a.at, b.at);
+
+describe('steady sounds', () => {
+  const RATE = 24000;
+  const kinds = Object.keys(AMBIENCES).filter((k) => k !== 'off') as Exclude<Ambience, 'off'>[];
+  it.each(kinds)('%s is even, loops without a click and is made in short pieces', (kind) => {
+    const making = makeAmbience(kind, RATE);
+    let longest = 0;
+    let step;
+    let pieces = 0;
+    do {
+      const t = performance.now();
+      step = making.next();
+      longest = Math.max(longest, performance.now() - t);
+      pieces++;
+    } while (!step.done);
+    const s = step.value;
+    expect(pieces).toBeGreaterThan(40);
+    expect(longest).toBeLessThan(60); // a few ms; room for a busy machine
+    const rms = (from: number, to: number) => Math.sqrt(s.subarray(from, to).reduce((n, v) => n + v * v, 0) / (to - from));
+    expect(rms(0, s.length)).toBeCloseTo(0.07, 2);
+    expect(s.every((v) => Math.abs(v) <= 0.85)).toBe(true);
+    let steps = 0;
+    for (let i = 1; i < s.length; i++) steps = Math.max(steps, Math.abs(s[i]! - s[i - 1]!));
+    expect(Math.abs(s[0]! - s.at(-1)!)).toBeLessThanOrEqual(steps); // the seam is like any other place
+    // Nothing sudden: no second is much louder than the next, apart from the waves, which swell.
+    const seconds = Array.from({ length: 16 }, (_, i) => rms(i * RATE, (i + 1) * RATE));
+    for (let i = 0; i < 16; i++) expect(seconds[i]! / seconds[(i + 1) % 16]!).toBeLessThan(kind === 'waves' ? 2.6 : 1.35);
+  });
+});
 
 describe('music', () => {
   it('has pieces whose bars are full and whose tunes fit a singing voice', () => {

@@ -21,7 +21,12 @@ export interface RoomSummary {
   progress: number;
   thumb: string | null;
   wishes: string[];
+  /** Kinds of pieces standing in the room. */
+  placed: string[];
 }
+
+/** The menu reads every room at once: a damaged one must not take the others with it. */
+const kinds = (placed: unknown) => (Array.isArray(placed) ? placed : []).map((p: { item?: unknown } | null) => p?.item).filter((id) => typeof id === 'string');
 
 /** Autosave for one level. Writes only the surfaces that changed, in one transaction with the rest. */
 export class SaveSlot {
@@ -67,7 +72,7 @@ export class SaveSlot {
     const metas = (await slot.db!.getAll('meta')) as Partial<MetaSave>[];
     slot.db!.close();
     // Rooms saved by an older version have no numbers yet.
-    return new Map(metas.map((m) => [String(m.levelId), { progress: m.progress ?? (m.delivered ? 0.7 : 0.1), thumb: m.thumb ?? null, wishes: m.wishes ?? [] }]));
+    return new Map(metas.map((m) => [String(m.levelId), { progress: m.progress ?? (m.delivered ? 0.7 : 0.1), thumb: m.thumb ?? null, wishes: m.wishes ?? [], placed: kinds(m.items?.placed) }]));
   }
 
   /** Returns null when there is no save. Throws SaveError when there is one that cannot be used. */

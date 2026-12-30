@@ -1,15 +1,21 @@
 import type { LevelDef } from '../core/room';
 import type { StreakView } from '../core/streak';
+import type { Step } from '../game';
 
 const KIND = ['Bạn làm rất cẩn thận.', 'Căn phòng đẹp lên nhờ bạn.', 'Bạn đã kiên trì đến cuối.', 'Cách bạn bày phòng rất riêng.'];
 
-/** Says what the player actually did: clear facts, no comparing. The same room always gets the same words. */
-export function roomPraise(level: LevelDef, walls: number, wishes: number): { title: string; text: string } {
+/** Says what the player actually did, not what was left to the game: clear facts, no comparing. The same room always gets the same words. */
+export function roomPraise(level: LevelDef, walls: number, wishes: number, helped: ReadonlySet<Step>): { title: string; text: string } {
   const pieces = level.boxes.reduce((n, b) => n + b.items.length, 0);
-  const did = [`nhặt ${level.trash} mẩu rác`, `làm mới ${walls} bức tường`, ...(level.mustLayFloor ? ['lát lại sàn'] : []), `xếp ${pieces} món đồ`];
+  const did = [
+    !helped.has('trash') && `nhặt ${level.trash} mẩu rác`,
+    !(['repair', 'clean', 'paint'] as const).some((s) => helped.has(s)) && `làm mới ${walls} bức tường`,
+    level.mustLayFloor && !helped.has('floor') && 'lát lại sàn',
+    `xếp ${pieces} món đồ`,
+  ].filter((s) => s !== false && s !== undefined);
   const hearts = wishes ? ` Phòng này đã có ${wishes} ❤️.` : '';
   const kind = KIND[[...level.id].reduce((n, c) => n + c.charCodeAt(0), 0) % KIND.length]!;
-  return { title: `Bạn đã làm xong ${level.name}!`, text: `Bạn đã ${did.slice(0, -1).join(', ')} và ${did.at(-1)}.${hearts} ${kind}` };
+  return { title: `Bạn đã làm xong ${level.name}!`, text: `Bạn đã ${[did.slice(0, -1).join(', '), did.at(-1)].filter(Boolean).join(' và ')}.${hearts} ${kind}` };
 }
 
 export const dayPraise = (v: StreakView) => (v.run > 1 ? `🌱 Đủ 15 phút hôm nay. Bạn đã chơi ${v.run} ngày liền!` : '🌱 Đủ 15 phút hôm nay. Cảm ơn bạn đã ghé chơi!');

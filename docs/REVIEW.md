@@ -144,3 +144,16 @@
 | Menu mở qua đêm vẫn báo "hôm nay đủ 15 phút" | Sửa: vẽ lại khi quay về app |
 | Chơi lại phòng thì thẻ khen kể tim đã có từ trước | Sửa câu chữ: "Phòng này đã có N ❤️" |
 | Hai tin của app đến gần nhau thì tin trước bị mất | Sửa: xếp hàng |
+
+## Tự chọn: âm thanh, việc muốn làm, kho đồ
+| Vấn đề | Xử lý |
+|---|---|
+| Nhờ làm giúp khi đang dán giấy dở thì phần còn lại bị sơn màu lạ | Sửa: phần còn lại theo giấy hoặc sơn của người chơi, có e2e |
+| Hoàn tác để tự làm, mở lại phòng thì game lại làm hộ | Sửa: nhớ việc đã lấy lại theo từng phòng, có e2e |
+| Trình duyệt chặn lưu thì lựa chọn "Chỉ trang trí" không có tác dụng | Sửa, có e2e |
+| Hoàn tác về trước lúc giao đồ thì mất nút Làm giúp | Sửa, có e2e ở ba cỡ màn hình |
+| Một phòng có save hỏng làm cả menu báo "Chưa bắt đầu" | Sửa: bỏ qua dữ liệu hỏng, có e2e |
+| Đánh dấu yêu thích ở hai tab thì mất bớt | Sửa: đọc lại trước khi ghi, có unit test |
+| Kho đồ che thanh công cụ trên iPad | Sửa: nằm giữa hai cột nút |
+| "Vào thẳng trang trí" khựng khoảng 0,6 giây trên CPU chậm 4 lần | Giảm còn khoảng 0,4 giây: dựng sẵn mô hình thùng, bỏ bước dò mép trên tường trống. Chỉ xảy ra một lần sau cú chạm, **để lại** |
+| Mở Kho đồ lần đầu khựng khoảng 0,3 giây trên CPU chậm 4 lần (bản trước 0,2) | **Để lại**: chỉ lần đầu, chuyển mục không chậm hơn bản trước |
