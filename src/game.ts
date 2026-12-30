@@ -33,7 +33,7 @@ const FOLK = new Set(['hanoi', 'indochine', 'taphoa', 'pho', 'cafecoc', 'banhmi'
 
 export type ToolId = 'hand' | BrushId | 'tile' | 'paper';
 export type Step = 'trash' | 'repair' | 'clean' | 'paint' | 'floor' | 'furnish' | 'done';
-export type Notice = Refusal | LayRefusal | 'no-room' | 'pull-from-box';
+export type Notice = Refusal | LayRefusal | 'no-room' | 'pull-from-box' | 'tool-in-hand' | 'floor-again';
 const STEPS: readonly Step[] = ['trash', 'repair', 'clean', 'paint', 'floor', 'furnish', 'done'];
 export const STEP_TOOL: Record<Step, ToolId> = { trash: 'hand', repair: 'repair', clean: 'clean', paint: 'paint', floor: 'tile', furnish: 'hand', done: 'hand' };
 
@@ -45,6 +45,8 @@ export type Progress = Record<Exclude<Step, 'done'>, number>;
 export interface GameEvents {
   progress(p: Progress): void;
   surfaceDone(kind: BrushId, s: Surface): void;
+  /** The game picked another tool for the player. */
+  tool(id: ToolId): void;
   /** The room reached a new step for the first time. */
   step(step: Step): void;
   notice(what: Notice): void;
@@ -100,6 +102,8 @@ export class Game {
   private dyeing: string | null = null;
   private thumb: string | null = null;
   private sound = false;
+  /** The player has been told that this tool does not move furniture. */
+  private toldTool = false;
   private strokeBefore: SurfaceSave | null = null;
   private step: Step;
   private readonly specks = new Particles();
@@ -186,6 +190,7 @@ export class Game {
           if (this.gesture === 'hand') this.hand.start(p);
           else if (this.gesture === 'tile') this.layer.start(p);
           else this.brush.start(p);
+          if (this.gesture !== 'hand') this.remindOfHand(p.x, p.y);
         }),
       strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand : this.gesture === 'tile' ? this.layer : this.brush).move(p)),
       strokeEnd: () => this.endGesture(),
@@ -214,6 +219,7 @@ export class Game {
 
   setTool(tool: ToolId): void {
     this.tool = tool;
+    this.toldTool = false;
     if (tool === 'tile' || tool === 'paper') this.layer.mode = tool;
     if (tool === 'clean' || tool === 'paint' || tool === 'repair') this.brush.tool = tool;
     else if (!this.gesture) this.brush.hover(null);
@@ -349,8 +355,27 @@ export class Game {
 
   /** Points out what is left to do with the current tool. */
   hint(): void {
+    if (this.arranging && this.tool !== 'hand') this.backToHand(); // nothing is left for a tool to do
     if (this.tool === 'hand') this.itemsView.nudge();
     else this.hintLeft = HINT_SECONDS;
+  }
+
+  /** Only furniture is left; the tools still work, for a change of mind. */
+  private get arranging(): boolean {
+    return this.step === 'furnish' || this.step === 'done';
+  }
+
+  private backToHand(): void {
+    this.setTool('hand');
+    this.on.tool('hand');
+  }
+
+  /** Boxes and furniture do not answer to a tool. Without a word that looks as if the game had stopped. */
+  private remindOfHand(x: number, y: number): void {
+    const what = this.arranging && this.itemsView.hit(this.aimer.cast(x, y))?.what.type;
+    if (!what || (what === 'item' && this.toldTool)) return;
+    this.toldTool = true;
+    this.on.notice('tool-in-hand');
   }
 
   get currentStepName(): Step {
@@ -412,6 +437,11 @@ export class Game {
           this.shines.set(s, -0.2);
           this.sparkle(s);
           this.sfx.chime();
+        }
+        // Laid all over again: on with the furniture, as after the first time.
+        if (s.kind === 'floor' && this.arranging && s.mask.floorPatterns(1) === 1) {
+          this.backToHand();
+          this.on.notice('floor-again');
         }
       }
       this.strokeBefore = null;

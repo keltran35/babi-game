@@ -33,6 +33,8 @@ const NOTICES: Record<Notice, string> = {
   'not-wall': 'Giấy dán chỉ dùng cho tường thôi',
   littered: 'Nhặt hết rác rồi hãy lau sàn',
   'no-room': 'Chật quá, không đặt vừa. Dời bớt đồ ra nhé',
+  'tool-in-hand': 'Bạn đang cầm dụng cụ. Chọn Tay để lấy hoặc dời đồ',
+  'floor-again': 'Sàn mới xong rồi! Giờ dùng Tay để xếp đồ tiếp',
   'pull-from-box': 'Kéo từ thùng ra để lấy đồ',
 };
 
@@ -213,6 +215,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const game = new Game(canvas, level, CATALOG, saved, hearts.of(level.id), {
     progress: (p) => hud.progress(p),
     surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
+    tool: (id) => hud.setTool(id),
     step: (step) => {
       hud.toast((step === 'done' && level.done) || STEP_TEXT[step]);
       if (step === 'done' && !praised) {

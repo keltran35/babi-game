@@ -174,3 +174,8 @@
 
 - Khối bo góc dựng từ mẫu tính sẵn (`roundedBox` trong `kit.ts`), ảnh Kho đồ mã hoá ngoài luồng chính, vết bẩn tính nhanh hơn mà giống từng byte, không tạo lại khung vẽ khi kích thước không đổi. `speed.test.ts` so kết quả với bản chậm.
 - **Để lại:** mở phòng vẫn chủ yếu là dịch shader (three.js) và dàn trang lần đầu. Cần đo trên iPad thật trước khi sửa tiếp.
+
+## Phản hồi khi chơi thử
+| Vấn đề | Xử lý |
+|---|---|
+| Đang dỡ đồ mà lát lại sàn thì kéo thùng không được nữa, như bị đứng: bút vẫn cầm "Lát sàn" mà game không nói gì | Sửa: lát kín lại thì tự về Tay; chạm thùng hay đồ khi cầm dụng cụ thì có lời nhắc; Gợi ý đưa về Tay. Có e2e |
