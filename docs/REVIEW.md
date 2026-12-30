@@ -179,3 +179,15 @@
 | Vấn đề | Xử lý |
 |---|---|
 | Đang dỡ đồ mà lát lại sàn thì kéo thùng không được nữa, như bị đứng: bút vẫn cầm "Lát sàn" mà game không nói gì | Sửa: lát kín lại thì tự về Tay; chạm thùng hay đồ khi cầm dụng cụ thì có lời nhắc; Gợi ý đưa về Tay. Có e2e |
+
+## Phòng riêng và Góc nghỉ
+| Vấn đề | Xử lý |
+|---|---|
+| Nút đã ẩn ở góc nghỉ vẫn bấm trúng | Sửa, có e2e |
+| Save hỏng ở phòng riêng: "Chơi lại từ đầu" lại xóa mất phòng | Sửa: dựng lại phòng trống cùng lựa chọn |
+| Tắt "Âm thanh" mà còn nhạc thì nút ghi "Bật tiếng" | Sửa: nút theo cả hai |
+| Phòng đã xóa hiện lại khi bấm Back | Sửa: chỉ tạo phòng từ màn Tạo phòng, có e2e |
+| File xuất của phòng riêng không nhập lại được sau khi xóa | Sửa: nhập từ phòng nào cũng được, trùng số thì đổi số, có e2e |
+| Lời khen, lời báo đến lúc ngồi ngắm bị mất | Sửa: để dành tới lúc trở lại, có e2e |
+| Thẻ "Tạo phòng trống" bị đếm như một phòng | Sửa: lớp CSS riêng |
+| Nút số cửa sổ hẹp hơn 40 px | Sửa, có e2e ở ba cỡ màn hình |

@@ -35,6 +35,7 @@ const lengthOf = (level: LevelDef, wall: string) => (wall === 'north' || wall ==
  * must stay exactly as they were described.
  */
 export function openingOf(level: LevelDef): Opening | null {
+  if (level.door) return { ...level.door, ...DOOR, through: false };
   const front = outsideOf(level);
   if (front) {
     // On the side nearest the player if it has no window, so the street lies in the foreground.

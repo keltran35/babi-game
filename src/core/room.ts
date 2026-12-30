@@ -45,6 +45,10 @@ export interface LevelDef {
   done?: string;
   /** Walls that need repair before washing. */
   damage?: Partial<Record<string, Damage>>;
+  /** Clean and whole from the start, with nothing to do but decorate. */
+  free?: boolean;
+  /** Where the door is, if someone chose it. */
+  door?: { wall: string; x: number };
   windows: { wall: string; x: number; y: number; w: number; h: number; cols: number; rows: number }[];
   /** Floor pattern the room starts with, and the ones on offer (indices into render/floors). */
   floor: number;
@@ -140,6 +144,10 @@ export function buildSurfaces(level: LevelDef): Surface[] {
   if (host) {
     host.opening = opening;
     host.mask.exclude(opening.x, 0, opening.w, opening.h);
+  }
+  if (level.free) {
+    for (const s of surfaces) s.cleanDone = true;
+    return surfaces;
   }
   surfaces.forEach((s, i) => s.mask.fillDirt(level.seed + i * 101, s.kind === 'glass' ? 0.8 : 0.95));
   surfaces.forEach((s, i) => {

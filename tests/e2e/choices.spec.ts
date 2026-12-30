@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { deliver, drag, fillRoom, placed, ready, still, type W } from './helpers';
+import { recordMessages, deliver, drag, fillRoom, placed, ready, still, type W } from './helpers';
 
 let errors: string[];
 test.beforeEach(({ page }) => {
@@ -130,10 +130,11 @@ test('without storage the chosen steps are still done', async ({ page }) => {
     localStorage.setItem('babi.skip', 'trash,repair,clean,paint,floor');
     IDBFactory.prototype.open = () => { throw new DOMException('blocked', 'SecurityError'); };
   });
+  const said = await recordMessages(page);
   await page.goto('/?room=attic&debug');
   await ready(page);
   expect((await state(page)).step).toBe('furnish');
-  await expect(page.locator('.toast')).toContainText('chặn lưu');
+  await expect.poll(said).toContain('chặn lưu');
 });
 
 for (const [name, width, height] of [['tablet', 1180, 820], ['small phone', 320, 568], ['small phone on its side', 667, 331]] as const)

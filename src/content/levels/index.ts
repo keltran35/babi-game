@@ -15,6 +15,7 @@ import cafecoc from './cafecoc.json';
 import banhmi from './banhmi.json';
 import hottoc from './hottoc.json';
 import tet from './tet.json';
+import { REST_ID, makeOwn, makeRest, readOwn } from './own';
 import { isOrder, isShopOrder, makeOrder, makeShopOrder, orderNumber } from './orders';
 
 /** The ten styles. Orders are drawn from this list by position, so its length and order are fixed for good. */
@@ -43,8 +44,11 @@ export const lenders = (level: LevelDef) => (level.style in SHOP_NAMES ? SHOP_NA
 export function levelById(id: string | null): LevelDef | undefined {
   if (id && isShopOrder(id)) return makeShopOrder(orderNumber(id), SHOPS);
   if (id && isOrder(id)) return makeOrder(orderNumber(id), STYLES);
+  if (id === REST_ID) return makeRest(STYLES);
+  const own = id && readOwn(id);
+  if (own) return makeOwn(own, STYLES);
   return LEVELS.find((l) => l.id === id);
 }
 
 /** Orders grow more demanding; the hand-made rooms have the longest lists. */
-export const wishCount = (level: LevelDef) => (isOrder(level.id) ? Math.min(8, 4 + Math.floor(orderNumber(level.id) / 4)) : 10);
+export const wishCount = (level: LevelDef) => (level.free ? 0 : isOrder(level.id) ? Math.min(8, 4 + Math.floor(orderNumber(level.id) / 4)) : 10);

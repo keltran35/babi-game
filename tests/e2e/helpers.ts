@@ -15,6 +15,18 @@ export async function ready(page: Page): Promise<void> {
   throw new Error(`the room was never drawn: ${state}`);
 }
 
+/** Keeps every short message the game shows: on a slow machine one can be gone before a test looks. Call before goto(). */
+export async function recordMessages(page: Page): Promise<() => Promise<string>> {
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    Object.assign(window, { __said: said });
+    new MutationObserver((changes) => {
+      for (const { target } of changes) if (target instanceof HTMLElement && target.matches('.toast, .cheer')) said.push(target.textContent);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' | '));
+}
+
 /** Drags the pen through points in room space. */
 export const drag = (page: Page, points: P3[]) =>
   page.evaluate((points) => {

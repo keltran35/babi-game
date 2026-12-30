@@ -1,6 +1,7 @@
 import type { LevelDef } from '../core/room';
 import { ALL_NAMES, SHOPS, STYLES, levelById } from '../content/levels';
 import { isOrder, isShopOrder, orderId, orderNumber, shopOrderId } from '../content/levels/orders';
+import { REST_ID, isOwn, nextNumber, ownNumber } from '../content/levels/own';
 import { outsideOf } from '../core/openings';
 import type { RoomSummary } from '../save/saveSlot';
 import type { Hearts } from '../save/hearts';
@@ -8,6 +9,7 @@ import { showStreak, streakNow, streakShown } from '../save/playTime';
 import { streakWords } from './praise';
 import { CATALOG } from '../content/catalog';
 import { collection, favourites } from '../save/collection';
+import { showBuilder } from './builder';
 import { countOwned, showBook } from './book';
 import { choresCard } from './chores';
 import { el } from './dom';
@@ -19,7 +21,7 @@ const KINDS = [
 ];
 
 /** Room menu: hand-made rooms by style, and an endless supply of orders. */
-export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): void {
+export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string, make?: boolean) => void): void {
   const page = el('main', 'home', '', root);
   el('h1', '', 'Hôm nay sửa phòng nào?', page);
   el('p', 'home-hearts', `❤️ ${hearts.total} · Làm vui lòng chủ nhà để mở đồ hiếm trong Kho đồ`, page);
@@ -35,6 +37,7 @@ export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSumma
     page.hidden = true;
     showBook(root, CATALOG, owned, stars, hearts.total, () => (page.hidden = false));
   };
+  el('button', 'chip', '🌧️ Góc nghỉ', row).onclick = () => open(REST_ID);
   const how = el('button', 'chip', '', row);
   const chores = el('section', 'chores', '', page);
   chores.hidden = true;
@@ -59,6 +62,17 @@ export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSumma
     }
   }
   const rooms = (ids: string[]) => ids.map((id) => levelById(id)!);
+  const own = [...saves.keys()].filter(isOwn).sort((a, b) => ownNumber(b) - ownNumber(a));
+  const mine = section(page, 'Phòng của tôi', 'Phòng trống để bày theo ý bạn, không có việc phải làm', rooms(own), saves, hearts, open);
+  const add = el('button', 'new-room', '');
+  mine.prepend(add);
+  el('span', 'plus', '＋', add);
+  el('strong', '', 'Tạo phòng trống', add);
+  el('span', 'room-blurb', 'Chọn kích thước, cửa và cửa sổ', add);
+  add.onclick = () => {
+    page.hidden = true;
+    showBuilder(root, nextNumber(own), (id) => open(id, true), () => (page.hidden = false));
+  };
   section(page, 'Đơn đặt hàng', 'Làm xong một đơn là có đơn khác', rooms([...working, ...fresh]), saves, hearts, open);
   section(page, 'Quán xá Việt Nam', 'Mở lại hàng quán đầu ngõ, và sửa nhà đón Tết', SHOPS, saves, hearts, open);
   section(page, 'Mười phong cách', 'Phòng lớn, nhiều nguyện vọng nhất', STYLES, saves, hearts, open);
@@ -87,7 +101,7 @@ function streakCard(box: HTMLElement): void {
   };
 }
 
-function section(page: HTMLElement, title: string, note: string, levels: readonly LevelDef[], saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): void {
+function section(page: HTMLElement, title: string, note: string, levels: readonly LevelDef[], saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): HTMLElement {
   el('h2', '', title, page);
   if (note) el('p', 'home-note', note, page);
   const grid = el('div', 'rooms', '', page);
@@ -106,9 +120,10 @@ function section(page: HTMLElement, title: string, note: string, levels: readonl
     el('strong', '', level.name, card);
     el('span', 'room-blurb', level.blurb, card);
     const pct = save ? Math.floor(save.progress * 100 + 1e-6) : 0;
-    const state = !save ? 'Chưa bắt đầu' : pct >= 100 ? 'Đã xong, vào trang trí thêm' : `Đang làm ${pct}%`;
+    const state = level.free ? 'Vào trang trí tiếp' : !save ? 'Chưa bắt đầu' : pct >= 100 ? 'Đã xong, vào trang trí thêm' : `Đang làm ${pct}%`;
     el('span', 'room-state', hearts.of(level.id).size ? `${state} · ${hearts.of(level.id).size} ❤️` : state, card);
   }
+  return grid;
 }
 
 /** A little drawing of the room in its own colours, until there is a real picture. */
