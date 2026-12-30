@@ -85,6 +85,9 @@ export class Game {
   helped: ReadonlySet<Step> = new Set();
   /** Steps the player took back by undoing the game's help: not to be done for them again unless they ask. */
   own: ReadonlySet<Step> = new Set();
+  /** Only looking: every touch turns the room, nothing can be changed. */
+  private quiet = false;
+  private restAt = { x: 0, y: 0 };
   /** Milliseconds of input + mask work in the last frame that had any. */
   inputMs = 0;
 
@@ -120,6 +123,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, readonly level: LevelDef, private readonly catalog: readonly ItemDef[], saved: SaveData | null, earned: ReadonlySet<string>, private readonly on: GameEvents) {
     this.surfaces = buildSurfaces(level);
     this.items = new RoomItems(level, this.surfaces, catalog);
+    if (level.free) this.items.delivered = true;
     this.wishes = makeWishes(level, catalog, wishCount(level), lenders(level));
     for (const w of this.wishes) if (earned.has(w.id)) this.granted.add(w.id);
     if (saved) this.load(saved);
@@ -186,18 +190,29 @@ export class Game {
     this.router = new PointerRouter({
       strokeStart: (p) =>
         timed(() => {
+          if (this.quiet) {
+            this.restAt = { x: p.x, y: p.y };
+            return;
+          }
           this.gesture = this.tool === 'hand' ? 'hand' : this.tool === 'tile' || this.tool === 'paper' ? 'tile' : 'brush';
           if (this.gesture === 'hand') this.hand.start(p);
           else if (this.gesture === 'tile') this.layer.start(p);
           else this.brush.start(p);
           if (this.gesture !== 'hand') this.remindOfHand(p.x, p.y);
         }),
-      strokeMove: (p) => timed(() => (this.gesture === 'hand' ? this.hand : this.gesture === 'tile' ? this.layer : this.brush).move(p)),
-      strokeEnd: () => this.endGesture(),
-      hover: (p) => this.brush.hover(this.tool === 'hand' || this.tool === 'tile' || this.tool === 'paper' ? null : p),
+      strokeMove: (p) => {
+        if (this.quiet) {
+          this.rig.drag(p.x - this.restAt.x, p.y - this.restAt.y, 1);
+          this.restAt = { x: p.x, y: p.y };
+          return;
+        }
+        timed(() => (this.gesture === 'hand' ? this.hand : this.gesture === 'tile' ? this.layer : this.brush).move(p));
+      },
+      strokeEnd: () => this.quiet || this.endGesture(),
+      hover: (p) => this.brush.hover(this.quiet || this.tool === 'hand' || this.tool === 'tile' || this.tool === 'paper' ? null : p),
       camera: (dx, dy, zoom, at) => this.rig.drag(dx, dy, zoom, at && zoom !== 1 ? this.zoomPoint(at.x, at.y) : undefined),
       penDetected: on.penDetected,
-      tap: (n) => (n === 2 ? this.undo() : n === 3 && this.redo()),
+      tap: (n) => !this.quiet && (n === 2 ? this.undo() : n === 3 && this.redo()),
     });
     this.source = new PointerSource(
       canvas, this.router, () => this.sfx.unlock(), (zoom, x, y) => this.rig.drag(0, 0, zoom, this.zoomPoint(x, y)),
@@ -215,6 +230,19 @@ export class Game {
     this.stage.onFrame = (dt) => this.frame(dt);
     this.emitProgress();
     this.emitActions();
+  }
+
+  get resting(): boolean {
+    return this.quiet;
+  }
+
+  set resting(v: boolean) {
+    if (this.gesture) this.endGesture();
+    this.quiet = v;
+    this.hand.select(null);
+    this.brush.hover(null);
+    this.emitActions();
+    this.stage.invalidate();
   }
 
   setTool(tool: ToolId): void {
@@ -827,7 +855,7 @@ export class Game {
     return {
       trash: this.items.trashProgress, repair: damaged.length ? repair / damaged.length : 1, clean: clean / cleanArea, paint: paint / paintArea,
       floor: !this.level.mustLayFloor || this.floor.paintDone ? 1 : this.floor.mask.layProgress(),
-      furnish: this.items.unpacked / this.items.total,
+      furnish: this.items.total ? this.items.unpacked / this.items.total : 1,
     };
   }
 

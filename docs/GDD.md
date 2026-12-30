@@ -65,6 +65,11 @@ Game làm cho người đa dạng thần kinh, nhất là người tự kỷ: d�
 - **Lỡ một ngày:** menu nói "không sao cả, mình cùng chơi lại nhé". Tổng số ngày đã chơi không bao giờ giảm. Không có thông báo nhắc, không đếm ngược trong phòng, không phần thưởng nào bị mất.
 - Ai thấy chuỗi ngày gây áp lực thì ẩn được; ẩn rồi thì trong phòng cũng không nhắc.
 
+## Phòng riêng và Góc nghỉ
+- **Phòng riêng:** người chơi chọn cỡ (nhỏ, vừa, lớn), kiểu tường và cửa (mười phong cách), tường có cửa ra vào, và 0 đến 2 cửa sổ mỗi tường, xem trước trên sơ đồ. Phòng sạch sẵn, không rác, không thùng, không nguyện vọng, không thanh tiến độ. Sơn, giấy dán, lát sàn và Kho đồ dùng như mọi phòng. Tạo bao nhiêu phòng cũng được, xóa thì hỏi lại.
+- **Góc nghỉ:** một phòng bày sẵn lúc chiều tối, có tiếng mưa. Không chỉnh hay làm hỏng được gì. Hai nút (về, tắt tiếng) tự ẩn, chạm màn hình là hiện. Camera không tự chuyển động.
+- **Ngồi ngắm** (Cài đặt) cho bất kỳ phòng nào: ẩn hết nút, bật tiếng mưa nếu chưa có tiếng nền. Trở lại thì âm thanh như cũ, lời nhắn đến trong lúc ngắm được để dành.
+
 ## Lối ra vào
 - Nhà ở và phòng theo phong cách: một cửa đi hợp phong cách, đặt ở đoạn tường trống, ưu tiên tường nhìn thấy ngay.
 - Hàng quán: mặt tiền mở, phía trước là vỉa hè, bó vỉa và một dải đường. Nhà ngày Tết mở ra sân gạch có tường lửng. Bày đồ ra ngoài được, và tính vào nguyện vọng như trong nhà.

@@ -39,6 +39,8 @@ export interface HudActions extends MixerActions {
   exportSave(): void;
   importSave(): void;
   restart(): void;
+  /** Nothing but the room. */
+  rest(): void;
 }
 
 export interface ActionState {
@@ -75,6 +77,7 @@ export class Hud {
   private readonly rotateBtn: HTMLButtonElement;
   private readonly storeBtn: HTMLButtonElement;
   private readonly depotBtn: HTMLButtonElement;
+  private resting = false;
   private readonly helpBtn: HTMLButtonElement;
   private readonly dyeBtn: HTMLButtonElement;
   private dyePanel: { root: HTMLElement; paint: PaintPanel } | null = null;
@@ -96,16 +99,18 @@ export class Hud {
     root.dataset.hand = loadPref(HAND_KEY) === 'left' ? 'left' : 'right';
 
     const top = el('div', 'progress', '', root);
-    for (const [id, name] of Object.entries(BAR_NAMES)) if ((id !== 'floor' || level.mustLayFloor) && (id !== 'repair' || level.damage)) this.bars.set(id, this.bar(top, name, id));
+    root.classList.toggle('free', !!level.free);
+    if (level.free) el('strong', '', level.name, top);
+    else for (const [id, name] of Object.entries(BAR_NAMES)) if ((id !== 'floor' || level.mustLayFloor) && (id !== 'repair' || level.damage)) this.bars.set(id, this.bar(top, name, id));
 
     const bar = el('div', 'toolbar', '', root);
     this.toolButton(bar, 'hand', '🖐️', 'Tay');
     if (level.damage) this.toolButton(bar, 'repair', '🪛', 'Sửa tường');
-    this.toolButton(bar, 'clean', '🧽', 'Lau');
+    if (!level.free) this.toolButton(bar, 'clean', '🧽', 'Lau');
     this.toolButton(bar, 'paint', '🖌️', 'Sơn');
     this.toolButton(bar, 'paper', '📜', 'Giấy dán');
     this.toolButton(bar, 'tile', '🧱', 'Lát sàn');
-    this.button(bar, '💡', 'Gợi ý', () => act.hint());
+    if (!level.free) this.button(bar, '💡', 'Gợi ý', () => act.hint());
     this.helpBtn = this.button(bar, '⏭️', 'Làm giúp', () => act.help());
     this.depotBtn = this.button(bar, '🪑', 'Kho đồ', () => act.depot());
 
@@ -132,6 +137,7 @@ export class Hud {
     this.button(side, '🏠', 'Phòng', () => act.home());
     this.wishBtn = this.button(side, '💌', 'Nguyện vọng', () => (this.wishBox.hidden = !this.wishBox.hidden));
     this.wishBtn.classList.add('count');
+    this.wishBtn.hidden = !!level.free;
     this.timeBtn = this.button(side, ...TIME_LOOK.day, () => act.light());
     this.button(side, '📷', 'Chụp ảnh', () => act.photo());
     this.undoBtn = this.button(side, '↩️', 'Hoàn tác', () => act.undo());
@@ -191,7 +197,11 @@ export class Hud {
     });
     this.button(menu, '📤', 'Xuất save', () => act.exportSave());
     this.button(menu, '📥', 'Nhập save', () => act.importSave());
-    this.button(menu, '🧹', 'Chơi lại', () => act.restart());
+    this.button(menu, '🌧️', 'Ngồi ngắm', () => {
+      gear.click();
+      act.rest();
+    });
+    this.button(menu, level.free ? '🗑️' : '🧹', level.free ? 'Xóa phòng' : 'Chơi lại', () => act.restart());
 
     this.wishBox = el('div', 'wishes', '', root);
     this.wishBox.hidden = true;
@@ -271,6 +281,17 @@ export class Hud {
   }
 
   /** A granted wish gets its own bubble, so step messages cannot hide it. */
+  /** While someone only looks at the room, messages wait. */
+  rest(on: boolean): void {
+    this.resting = on;
+    if (on && this.cheerTimer) {
+      this.cheers.unshift(this.cheer.textContent);
+      clearTimeout(this.cheerTimer);
+    }
+    if (!this.cheerTimer || on) this.nextCheer();
+    if (!on) for (const text of this.waiting.splice(0)) this.aside(text);
+  }
+
   celebrate(text: string): void {
     this.cheers.push(text);
     if (!this.cheerTimer) this.nextCheer();
@@ -278,7 +299,7 @@ export class Hud {
 
   /** One after the other, so each can be read. */
   private nextCheer(): void {
-    const text = this.card ? undefined : this.cheers.shift(); // the card lies over the bubble
+    const text = this.card || this.resting ? undefined : this.cheers.shift(); // the card lies over the bubble
     this.cheer.classList.toggle('on', text !== undefined);
     if (text !== undefined) this.cheer.textContent = text;
     this.cheerTimer = text === undefined ? 0 : window.setTimeout(() => this.nextCheer(), 3600);
@@ -360,12 +381,16 @@ export class Hud {
   }
 
   toast(text: string): void {
+    if (this.resting) {
+      this.waiting.push(text);
+      return;
+    }
     clearTimeout(this.toastTimer);
     this.toastBox.textContent = text;
     this.toastBox.classList.add('on');
     this.toastTimer = window.setTimeout(() => {
       this.toastBox.classList.remove('on');
-      const next = this.waiting.shift();
+      const next = this.resting ? undefined : this.waiting.shift();
       if (next) this.toast(next);
     }, 2800);
   }

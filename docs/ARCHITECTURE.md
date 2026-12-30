@@ -75,6 +75,10 @@ Luật ở `core/streak.ts` (hàm thuần), đồng hồ và lưu trữ ở `sav
 ## Làm giúp
 `Game.assist(bước cuối)` làm mọi bước chưa xong tới bước đó trong một lần hoàn tác. `MetaSave.helped` ghi việc game đã làm (để không khen nhầm), `own` ghi việc người chơi đã lấy lại. Lựa chọn chung ở `ui/chores.ts` (khoá `babi.skip`); `helpOut` trong `main.ts` áp dụng nó khi mở phòng và khi tới bước mới. Món yêu thích và sổ sưu tầm ở `save/collection.ts`, lưu trên máy, không nằm trong file save xuất ra.
 
+## Phòng riêng và Góc nghỉ
+`content/levels/own.ts`. Id phòng riêng chứa mọi lựa chọn: `rieng-<số>-<cỡ><kiểu><cửa ra vào><cửa sổ bốn tường>`, nên không cần lưu thêm gì. Vì vậy cỡ phòng, thứ tự mười phong cách và cách chia cửa sổ trong `makeOwn` không được đổi: đổi là phòng người chơi đã làm bị đổi theo. `LevelDef.free` là phòng không có việc; `LevelDef.door` là cửa do người chơi chọn. `?make` tạo phòng mới; thiếu nó thì địa chỉ của phòng đã xóa dẫn về menu.
+Góc nghỉ (`goc-nghi`) dựng từ `restSave()`, không mở và không ghi save. `Game.resting` biến mọi cú chạm thành xoay phòng.
+
 ## Điện thoại
 - Hai bố cục trong `style.css`: máy dọc (`max-width: 500px`) và máy ngang (`max-height: 500px`). iPad không đổi, kể cả khi chia đôi màn hình; chỉ ô hẹp nhất (Slide Over) dùng bố cục máy dọc.
 - `Hud.arrange()` đo phần màn hình còn trống mỗi khi khay mở, đóng hay đổi cỡ, rồi `Stage.aim()` dời và thu nhỏ phòng cho vừa. Không dời giữa lúc đang kéo nét.

@@ -48,3 +48,6 @@ export const checkRooms = (levels: readonly LevelDef[]) => describe.each([...lev
     expect(new Set(wishes.map((w) => w.text)).size).toBe(wishes.length);
   });
 });
+
+/** Wall that an open shutter covers beside its window. */
+export const shutterRoom = 0.45;

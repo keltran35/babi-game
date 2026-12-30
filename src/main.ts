@@ -10,6 +10,8 @@ import { showPhoto } from './ui/photoBox';
 import { Depot } from './ui/depot';
 import { loadSizes } from './ui/sizer';
 import { showHome } from './ui/home';
+import { REST_ID, isOwn, nextNumber, ownId, ownNumber, readOwn, restSave } from './content/levels/own';
+import { showRest } from './ui/rest';
 import { CHORES, isChore, skipped } from './ui/chores';
 import { loadAmbience, loadVolumes } from './ui/mixer';
 import { mountDebugPanel } from './ui/debugPanel';
@@ -48,13 +50,20 @@ const STEP_TEXT: Record<Step, string> = {
   done: 'Phòng đã xong, đẹp quá! Mở Kho đồ để trang trí thêm',
 };
 
+const FREE_TEXT = 'Phòng của bạn đây. Sơn, lát sàn, hoặc mở Kho đồ lấy món bạn thích';
+
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
 
 /** Rooms are separate page loads: each starts with clean GPU memory. */
-function go(room: string | null): void {
-  const q = [room && `room=${room}`, debug && 'debug'].filter(Boolean).join('&');
-  location.assign(q ? `?${q}` : location.pathname);
+function go(room: string | null, make = false): void {
+  location.assign(address(room, make));
+}
+
+/** `make`: a room of the player's own that is not there yet. Without it, the address of a deleted room leads to the menu. */
+function address(room: string | null, make = false): string {
+  const q = [room && `room=${room}`, make && 'make', debug && 'debug'].filter(Boolean).join('&');
+  return q ? `?${q}` : location.pathname;
 }
 
 async function openSave(level: LevelDef): Promise<{ slot: SaveSlot | null; saved: SaveData | null; problem: SaveError['reason'] | 'unavailable' | 'unreadable' | null }> {
@@ -97,15 +106,21 @@ function menuMessages(root: HTMLElement) {
 
 async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
-  const { slot, saved, problem } = await openSave(level);
+  const corner = level.id === REST_ID;
+  const { slot, saved, problem } = corner ? { slot: null, saved: restSave(), problem: null } : await openSave(level);
+  if (level.free && !corner && !saved && !problem && !params.has('make')) {
+    location.replace(address(null));
+    return;
+  }
   const saves = await SaveSlot.summaries().catch(() => new Map<string, never>());
   const hearts = new Hearts(saves);
   const owned = collection(saves);
 
-  const restart = async () => {
+  const restart = async (remove = false) => {
     try {
       await slot?.erase();
-      location.reload();
+      if (level.free) location.replace(address(remove ? null : level.id, !remove));
+      else location.reload();
     } catch (e) {
       console.warn('save', e);
       hud.toast('Chưa xóa được bản lưu, thử lại nhé');
@@ -161,7 +176,8 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     rotate: () => game.rotate(),
     exportSave: () => void packSave(game.captureAll()).then((b) => offerFile(b, `${level.id}.babi`)).catch(() => hud.toast('Không xuất được file')),
     importSave: () => void importSave(),
-    restart: () => hud.prompt('Xóa phòng này và chơi lại từ đầu?', 'Chơi lại', () => void restart()),
+    rest: () => rest('← Trở lại phòng', () => (game.resting = false)),
+    restart: () => level.free ? hud.prompt('Xóa hẳn phòng này và mọi thứ trong đó?', 'Xóa', () => void restart(true)) : hud.prompt('Xóa phòng này và chơi lại từ đầu?', 'Chơi lại', () => void restart()),
   });
   const depot = new Depot(CATALOG, level.style, (id) => {
     hud.setTool('hand');
@@ -176,6 +192,27 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     if (slot?.failing) hud.prompt('Chưa lưu được. Về bây giờ sẽ mất phần vừa làm.', 'Vẫn về', () => go(null));
     else go(null);
   };
+  /** A room of the player's own comes back as itself, whichever room is open. */
+  const importOwn = async (data: SaveData) => {
+    const ids = [...(await SaveSlot.summaries()).keys()].filter(isOwn);
+    let id = data.meta.levelId;
+    const there = ids.includes(id);
+    // Another room may have been given its number since.
+    if (!there && ids.some((o) => ownNumber(o) === ownNumber(id))) id = ownId({ ...readOwn(id)!, n: nextNumber(ids) });
+    const { name } = levelById(id)!;
+    const bring = async () => {
+      try {
+        await slot?.flush();
+        const target = await SaveSlot.open(id);
+        await target.replace({ ...data, meta: { ...data.meta, levelId: id } });
+        go(id);
+      } catch (e) {
+        console.warn('save', e);
+        hud.toast('Không lưu được file này');
+      }
+    };
+    hud.prompt(there ? `Thay "${name}" đang có bằng file này?` : `Thêm "${name}" từ file này?`, there ? 'Thay' : 'Thêm', () => void bring());
+  };
   const importSave = async () => {
     const file = await pickFile();
     if (!file) return;
@@ -187,6 +224,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     try {
       data = await unpackSave(file);
       if (data.meta.levelId !== level.id) {
+        if (isOwn(data.meta.levelId)) return await importOwn(data);
         const other = levelById(data.meta.levelId);
         hud.toast(other ? `File này là của phòng "${other.name}"` : 'File này không phải save của game');
         return;
@@ -196,6 +234,28 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
       return;
     }
     hud.prompt('Thay phòng hiện tại bằng file này?', 'Thay', () => void slot.replace(data).then(() => location.reload(), () => hud.toast('Không lưu được file này')));
+  };
+
+  /** Sits back in the room. Rain, unless the player has a steady sound of their own; all as before afterwards. */
+  const rest = (label: string, leave: () => void) => {
+    const { sfx } = game;
+    hud.rest(true);
+    const was = { muted: sfx.muted, music: sfx.musicOn, ambience: sfx.ambience };
+    hud.closeDye();
+    depot.root.hidden = true;
+    game.resting = true;
+    if (was.ambience === 'off') sfx.ambience = 'rain';
+    showRest(root, label, !was.muted || was.music, corner, {
+      sound: (on) => {
+        sfx.muted = !on;
+        sfx.musicOn = on && was.music;
+      },
+      leave: () => {
+        Object.assign(sfx, { muted: was.muted, musicOn: was.music, ambience: was.ambience });
+        hud.rest(false);
+        leave();
+      },
+    });
   };
 
   /** Does the steps the player chose not to do, once they are reached. */
@@ -271,6 +331,11 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
       saveTrouble = true;
     };
     slot.attach({ meta: () => game.captureMeta(), surface: (id) => game.captureSurface(id) });
+    if (level.free && !saved) {
+      slot.mark(); // a room someone made is there from the start
+      void slot.flush();
+      history.replaceState(null, '', address(level.id));
+    }
     void navigator.storage?.persist?.().catch(() => false);
   }
   if (!problem || problem === 'unavailable') helpOut();
@@ -279,9 +344,11 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   else if (problem === 'newer') hud.toast('Bản lưu này từ bản game mới hơn. Hãy đóng rồi mở lại game để cập nhật');
   else if (problem === 'unreadable') hud.prompt('Chưa đọc được bản lưu.', 'Thử lại', () => location.reload());
   else if (problem === 'damaged') hud.prompt('Bản lưu bị hỏng.', 'Chơi lại từ đầu', () => void restart());
-  else hud.toast(saved ? 'Chào bạn quay lại' : STEP_TEXT[game.currentStepName]);
+  else if (corner) rest('← Về danh sách phòng', () => go(null));
+  else hud.toast(saved ? 'Chào bạn quay lại' : level.free ? FREE_TEXT : STEP_TEXT[game.currentStepName]);
 
   window.addEventListener('keydown', (e) => {
+    if (game.resting) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
       if (key === 'y' || (key === 'z' && e.shiftKey)) game.redo();
