@@ -144,3 +144,38 @@
 | Menu mở qua đêm vẫn báo "hôm nay đủ 15 phút" | Sửa: vẽ lại khi quay về app |
 | Chơi lại phòng thì thẻ khen kể tim đã có từ trước | Sửa câu chữ: "Phòng này đã có N ❤️" |
 | Hai tin của app đến gần nhau thì tin trước bị mất | Sửa: xếp hàng |
+
+## Tự chọn: âm thanh, việc muốn làm, kho đồ
+| Vấn đề | Xử lý |
+|---|---|
+| Nhờ làm giúp khi đang dán giấy dở thì phần còn lại bị sơn màu lạ | Sửa: phần còn lại theo giấy hoặc sơn của người chơi, có e2e |
+| Hoàn tác để tự làm, mở lại phòng thì game lại làm hộ | Sửa: nhớ việc đã lấy lại theo từng phòng, có e2e |
+| Trình duyệt chặn lưu thì lựa chọn "Chỉ trang trí" không có tác dụng | Sửa, có e2e |
+| Hoàn tác về trước lúc giao đồ thì mất nút Làm giúp | Sửa, có e2e ở ba cỡ màn hình |
+| Một phòng có save hỏng làm cả menu báo "Chưa bắt đầu" | Sửa: bỏ qua dữ liệu hỏng, có e2e |
+| Đánh dấu yêu thích ở hai tab thì mất bớt | Sửa: đọc lại trước khi ghi, có unit test |
+| Kho đồ che thanh công cụ trên iPad | Sửa: nằm giữa hai cột nút |
+| "Vào thẳng trang trí" khựng khoảng 0,6 giây trên CPU chậm 4 lần | Giảm còn khoảng 0,4 giây: dựng sẵn mô hình thùng, bỏ bước dò mép trên tường trống. Chỉ xảy ra một lần sau cú chạm, **để lại** |
+| Mở Kho đồ lần đầu khựng khoảng 0,3 giây trên CPU chậm 4 lần (bản trước 0,2) | **Để lại**: chỉ lần đầu, chuyển mục không chậm hơn bản trước |
+| Lấy lại hai việc liên tiếp thì game quên việc lấy lại trước | Sửa: mỗi lần hoàn tác chỉ đổi việc của chính nó, có e2e |
+| Nhờ làm giúp khi đang lát sàn dở thì phần còn lại có thể ra mẫu khác | Sửa: lát tiếp mẫu người chơi đang dùng, có e2e |
+
+## Tối ưu tốc độ
+Đo trên CPU chậm 4 lần. "Tổng khựng" là tổng thời gian game không phản hồi.
+
+| Việc | Trước | Sau |
+|---|---|---|
+| Kho đồ, lần mở đầu: tổng khựng | 3,1 giây | 0,8–0,9 giây |
+| Sổ sưu tầm, lần mở đầu: tổng khựng | 2,3 giây | 0,4–0,7 giây |
+| Kho đồ, chuyển mục: tổng khựng | 0,6 giây | 0,2–0,3 giây |
+| Vào thẳng trang trí: tổng khựng | 0,55 giây | 0,45 giây |
+| Mở phòng: tới hình đầu tiên (trung vị 8 lần đo xen kẽ) | 2,30 giây | 2,21 giây |
+| Lau, sơn, xoay phòng có 150 món | 60 khung hình/giây | không đổi |
+
+- Khối bo góc dựng từ mẫu tính sẵn (`roundedBox` trong `kit.ts`), ảnh Kho đồ mã hoá ngoài luồng chính, vết bẩn tính nhanh hơn mà giống từng byte, không tạo lại khung vẽ khi kích thước không đổi. `speed.test.ts` so kết quả với bản chậm.
+- **Để lại:** mở phòng vẫn chủ yếu là dịch shader (three.js) và dàn trang lần đầu. Cần đo trên iPad thật trước khi sửa tiếp.
+
+## Phản hồi khi chơi thử
+| Vấn đề | Xử lý |
+|---|---|
+| Đang dỡ đồ mà lát lại sàn thì kéo thùng không được nữa, như bị đứng: bút vẫn cầm "Lát sàn" mà game không nói gì | Sửa: lát kín lại thì tự về Tay; chạm thùng hay đồ khi cầm dụng cụ thì có lời nhắc; Gợi ý đưa về Tay. Có e2e |

@@ -6,6 +6,10 @@ import type { RoomSummary } from '../save/saveSlot';
 import type { Hearts } from '../save/hearts';
 import { showStreak, streakNow, streakShown } from '../save/playTime';
 import { streakWords } from './praise';
+import { CATALOG } from '../content/catalog';
+import { collection, favourites } from '../save/collection';
+import { countOwned, showBook } from './book';
+import { choresCard } from './chores';
 import { el } from './dom';
 
 /** New orders on offer at any time, of each kind. */
@@ -23,6 +27,23 @@ export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSumma
   streakCard(streak);
   // An app left open on the menu overnight wakes up on another day.
   document.addEventListener('visibilitychange', () => document.hidden || streakCard(streak));
+
+  const owned = collection(saves);
+  const stars = favourites();
+  const row = el('div', 'home-tools', '', page);
+  el('button', 'chip', `📖 Sổ sưu tầm: ${countOwned(CATALOG, owned)}/${CATALOG.length}`, row).onclick = () => {
+    page.hidden = true;
+    showBook(root, CATALOG, owned, stars, hearts.total, () => (page.hidden = false));
+  };
+  const how = el('button', 'chip', '', row);
+  const chores = el('section', 'chores', '', page);
+  chores.hidden = true;
+  how.ariaExpanded = 'false';
+  how.onclick = () => {
+    chores.hidden = !chores.hidden;
+    how.ariaExpanded = String(!chores.hidden);
+  };
+  choresCard(chores, (summary) => (how.textContent = `🧰 Cách chơi: ${summary}`));
 
   const working: string[] = [];
   const fresh: string[] = [];

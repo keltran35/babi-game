@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { box, deliver, drag, fillRoom, placed, ready, still, type P3, type W } from './helpers';
+import { box, deliver, drag, fillRoom, layFloor, placed, ready, still, type P3, type W } from './helpers';
 
 let errors: string[];
 /** The browser's graphics process died: shader errors around that moment say nothing about the shaders. */
@@ -113,8 +113,8 @@ test('books line up on a shelf; the store room adds and removes pieces', async (
   await drag(page, [await box(page, last), [2.6, 1.6, 0]]);
   const n = (await placed(page)).length;
   await page.getByRole('button', { name: 'Kho đồ' }).click();
-  await page.getByRole('button', { name: 'Minimal' }).click();
-  await page.getByRole('button', { name: 'Đệm ngồi' }).click();
+  await page.getByRole('button', { name: 'Ghế & sofa' }).click();
+  await page.getByRole('button', { name: 'Đệm ngồi', exact: true }).click();
   await still(page);
   await page.screenshot({ path: info.outputPath('depot.png') });
   expect(await placed(page)).toHaveLength(n + 1);
@@ -277,7 +277,7 @@ test('the store room is open while boxes are left, and hundreds of pieces stay i
   await page.getByRole('button', { name: 'Tay', exact: true }).click();
   await page.getByRole('button', { name: 'Kho đồ' }).click();
   await page.getByRole('button', { name: 'Thú cưng' }).click();
-  for (const cat of ['Mèo cam', 'Mèo xám', 'Mèo cam']) await page.getByRole('button', { name: cat }).click();
+  for (const cat of ['Mèo cam', 'Mèo xám', 'Mèo cam']) await page.getByRole('button', { name: cat, exact: true }).click();
   expect((await placed(page)).map((p) => p.item)).toEqual(['p-cat-orange', 'p-cat-grey', 'p-cat-orange']);
   await still(page);
   const calls = await page.evaluate(() => {
@@ -387,4 +387,32 @@ test('undoing a move to another wall brings the picture back with it', async ({ 
   expect(west.off).toBeLessThan(0.01);
   expect(north.off).toBeLessThan(0.01);
   expect(Math.abs(north.x - west.x)).toBeGreaterThan(0.3);
+});
+
+test('after laying the floor again while unpacking, unpacking goes on', async ({ page }) => {
+  await page.goto('/?room=taphoa&debug');
+  await ready(page);
+  await deliver(page, false);
+  await layFloor(page);
+  await still(page);
+  await drag(page, [await box(page, 'a'), [2.5, 2, 0]]);
+  const first = (await placed(page)).length;
+  expect(first).toBe(1);
+
+  const tool = (name: string) => page.locator('.toolbar').getByRole('button', { name, exact: true });
+  await tool('Lát sàn').click();
+  await page.locator('.panel:visible .floor').nth(3).click();
+  await drag(page, [await box(page, 'a'), [2.5, 2, 0]]); // a tool cannot unpack, and says so
+  await expect(page.locator('.toast')).toContainText('Chọn Tay');
+  await expect(tool('Lát sàn')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Gợi ý' }).click();
+  await expect(tool('Tay')).toHaveAttribute('aria-pressed', 'true');
+
+  await tool('Lát sàn').click();
+  await layFloor(page);
+  await expect(tool('Tay')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.toast')).toContainText('xếp đồ tiếp');
+  await still(page);
+  await drag(page, [await box(page, 'a'), [1.4, 1.4, 0]]);
+  expect((await placed(page)).length).toBe(first + 1);
 });

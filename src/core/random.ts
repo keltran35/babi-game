@@ -26,18 +26,20 @@ export function tileNoise(size: number, seed: number, baseCells = 4, octaves = 5
       low[i] = Math.floor(at);
       part[i] = smooth(at - low[i]!);
     }
-    for (let y = 0; y < size; y++) {
-      const y0 = low[y]!;
-      const ty = part[y]!;
-      const y1 = (y0 + 1) % cells;
+    /** Every grid row stretched to full width, so each point only blends two numbers. */
+    const wide = new Float64Array(cells * size);
+    for (let r = 0; r < cells; r++)
       for (let x = 0; x < size; x++) {
         const x0 = low[x]!;
         const tx = part[x]!;
         const x1 = (x0 + 1) % cells;
-        const a = grid[y0 * cells + x0]! * (1 - tx) + grid[y0 * cells + x1]! * tx;
-        const b = grid[y1 * cells + x0]! * (1 - tx) + grid[y1 * cells + x1]! * tx;
-        out[y * size + x]! += (a * (1 - ty) + b * ty) * amp;
+        wide[r * size + x] = grid[r * cells + x0]! * (1 - tx) + grid[r * cells + x1]! * tx;
       }
+    for (let y = 0, k = 0; y < size; y++) {
+      const upper = low[y]! * size;
+      const lower = ((low[y]! + 1) % cells) * size;
+      const ty = part[y]!;
+      for (let x = 0; x < size; x++, k++) out[k]! += (wide[upper + x]! * (1 - ty) + wide[lower + x]! * ty) * amp;
     }
     total += amp;
     amp *= 0.5;

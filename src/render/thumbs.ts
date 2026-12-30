@@ -4,9 +4,9 @@ import { itemGeometry } from './models';
 
 /**
  * Draws catalogue pictures one per frame, so the game never freezes, on a throwaway renderer so its canvas never flickers.
- * `next` gives the piece to draw, or nothing when there is no more to do for now.
+ * `next` gives the piece to draw, or nothing when there is no more to do for now; `taken` says it is drawn, `done` brings the picture.
  */
-export async function drawThumbs(next: () => ItemDef | undefined, done: (id: string, url: string) => void, size = 112): Promise<void> {
+export async function drawThumbs(next: () => ItemDef | undefined, taken: (id: string) => void, done: (id: string, url: string | null) => void, size = 112): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.debug.checkShaderErrors = false; // asking for the log waits for the compiler
   renderer.setSize(size, size, false);
@@ -33,7 +33,10 @@ export async function drawThumbs(next: () => ItemDef | undefined, done: (id: str
     camera.lookAt(center);
     scene.add(mesh);
     renderer.render(scene, camera);
-    done(def.id, renderer.domElement.toDataURL());
+    // Encoded away from the game's own thread. The picture is taken now, so the next piece may be drawn at once.
+    const { id } = def;
+    taken(id);
+    renderer.domElement.toBlob((b) => done(id, b && URL.createObjectURL(b)));
     scene.remove(mesh);
     mesh.geometry.dispose();
   }

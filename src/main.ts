@@ -10,10 +10,14 @@ import { showPhoto } from './ui/photoBox';
 import { Depot } from './ui/depot';
 import { loadSizes } from './ui/sizer';
 import { showHome } from './ui/home';
+import { CHORES, isChore, skipped } from './ui/chores';
+import { loadAmbience, loadVolumes } from './ui/mixer';
 import { mountDebugPanel } from './ui/debugPanel';
 import { registerPwa } from './pwa/update';
 import { SaveSlot } from './save/saveSlot';
 import { Hearts } from './save/hearts';
+import { collection, favourites } from './save/collection';
+import { VOICES, type Voice } from './audio/sfx';
 import { streakShown, trackPlay } from './save/playTime';
 import { dayPraise, roomPraise } from './ui/praise';
 import { offerFile, packSave, pickFile, unpackSave } from './save/saveFile';
@@ -29,6 +33,8 @@ const NOTICES: Record<Notice, string> = {
   'not-wall': 'Giấy dán chỉ dùng cho tường thôi',
   littered: 'Nhặt hết rác rồi hãy lau sàn',
   'no-room': 'Chật quá, không đặt vừa. Dời bớt đồ ra nhé',
+  'tool-in-hand': 'Bạn đang cầm dụng cụ. Chọn Tay để lấy hoặc dời đồ',
+  'floor-again': 'Sàn mới xong rồi! Giờ dùng Tay để xếp đồ tiếp',
   'pull-from-box': 'Kéo từ thùng ra để lấy đồ',
 };
 
@@ -92,7 +98,9 @@ function menuMessages(root: HTMLElement) {
 async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const { slot, saved, problem } = await openSave(level);
-  const hearts = new Hearts(await SaveSlot.summaries().catch(() => new Map<string, never>()));
+  const saves = await SaveSlot.summaries().catch(() => new Map<string, never>());
+  const hearts = new Hearts(saves);
+  const owned = collection(saves);
 
   const restart = async () => {
     try {
@@ -114,11 +122,24 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
       depot.toggle();
       if (!depot.root.hidden) hud.closeDye();
     },
+    help: () => {
+      const step = game.currentStepName;
+      if (!isChore(step)) return;
+      const only = game.choresUntil('floor').length === 1;
+      hud.ask('Để game làm giúp nhé?', 'Phần bạn đã làm vẫn giữ nguyên. Muốn tự làm lại thì bấm Hoàn tác.', [
+        ...(only ? [] : [[`Làm giúp bước này: ${CHORES[step].toLowerCase()}`, () => game.assist(step)] as const]),
+        ['Vào thẳng trang trí', () => game.assist('floor')],
+        ['Để tôi tự làm', () => {}],
+      ]);
+    },
     dyeing: () => (depot.root.hidden = true),
     home: () => void leave(),
     hint: () => game.hint(),
     mute: (m) => (game.sfx.muted = m),
     music: (on) => (game.sfx.musicOn = on),
+    volume: (voice, v) => game.sfx.setVolume(voice, v),
+    sample: (voice) => game.sfx.sample(voice),
+    ambience: (kind) => (game.sfx.ambience = kind),
     light: () => {
       const next = TIMES[(TIMES.indexOf(game.time) + 1) % TIMES.length]!;
       game.setTime(next);
@@ -146,7 +167,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     hud.setTool('hand');
     game.setTool('hand');
     game.fetch(id);
-  }, () => hearts.total);
+  }, () => hearts.total, favourites());
   root.append(depot.root);
   hud.watch(depot.root);
   const leave = async () => {
@@ -177,23 +198,37 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     hud.prompt('Thay phòng hiện tại bằng file này?', 'Thay', () => void slot.replace(data).then(() => location.reload(), () => hud.toast('Không lưu được file này')));
   };
 
+  /** Does the steps the player chose not to do, once they are reached. */
+  const helpOut = () => {
+    if (!isChore(game.currentStepName)) return;
+    const skip = skipped();
+    const todo = game.choresUntil('floor');
+    const mine = todo.findIndex((c) => !skip.has(c) || game.own.has(c));
+    const done = mine < 0 ? todo : todo.slice(0, mine);
+    if (!done.length) return;
+    game.assist(done.at(-1)!);
+    hud.aside(`Game đã làm giúp: ${done.map((c) => CHORES[c].toLowerCase()).join(', ')}`);
+  };
+
   let saveTrouble = false;
   let praised = false;
   const game = new Game(canvas, level, CATALOG, saved, hearts.of(level.id), {
     progress: (p) => hud.progress(p),
     surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
+    tool: (id) => hud.setTool(id),
     step: (step) => {
       hud.toast((step === 'done' && level.done) || STEP_TEXT[step]);
       if (step === 'done' && !praised) {
         praised = true; // taking the last piece back and placing it again is not finishing again
         // The last piece may also grant wishes, which are looked at right after this.
         queueMicrotask(() => {
-          const { title, text } = roomPraise(level, game.surfaces.filter((s) => s.kind === 'wall').length, game.granted.size);
+          const { title, text } = roomPraise(level, game.surfaces.filter((s) => s.kind === 'wall').length, game.granted.size, game.helped);
           hud.finished(title, text);
         });
       }
       hud.setTool(STEP_TOOL[step]);
       game.setTool(STEP_TOOL[step]);
+      queueMicrotask(helpOut); // when the stroke that got here is over
     },
     notice: (what) => hud.toast(NOTICES[what]),
     unpacked: (name) => hud.toast(name),
@@ -207,7 +242,10 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
       hud.actions(a);
       if (!a.depot) depot.root.hidden = true;
     },
-    dirty: (id) => slot?.mark(id),
+    dirty: (id) => {
+      slot?.mark(id);
+      if (!id) owned.add(game.items.placed.map((p) => p.item));
+    },
   });
   hud.onRoom = (...free) => game.stage.aim(...free);
   hud.arrange();
@@ -218,6 +256,9 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   const prefs = soundPrefs();
   game.sfx.muted = prefs.muted;
   game.sfx.musicOn = prefs.music;
+  const volumes = loadVolumes();
+  for (const voice of Object.keys(VOICES) as Voice[]) game.sfx.setVolume(voice, volumes[voice]);
+  game.sfx.ambience = loadAmbience();
   hud.wishes(game.wishes, game.granted);
 
   trackPlay((v) => streakShown() && hud.celebrate(dayPraise(v)));
@@ -232,6 +273,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     slot.attach({ meta: () => game.captureMeta(), surface: (id) => game.captureSurface(id) });
     void navigator.storage?.persist?.().catch(() => false);
   }
+  if (!problem || problem === 'unavailable') helpOut();
   // A save we cannot read is never overwritten on its own; the player decides.
   if (problem === 'unavailable') hud.toast('Trình duyệt đang chặn lưu dữ liệu, tiến trình sẽ không được giữ');
   else if (problem === 'newer') hud.toast('Bản lưu này từ bản game mới hơn. Hãy đóng rồi mở lại game để cập nhật');

@@ -19,6 +19,7 @@ Pointer Events → input/pointerSource → input/router → tools/strokeTool →
 
 - **Phòng:** một file `src/content/levels/*.json`, rồi thêm vào `levels/index.ts`.
 - **Đồ:** một dòng trong `catalogPlus.json` và một mô hình trong `render/modelsHome.ts` hoặc `render/modelsPlay.ts`. Không thêm vào `catalog.json`: phòng và đơn được sinh từ file đó nên phải giữ nguyên. Giường phải có đầu giường ở phía sau (-z). `tops` là độ cao các mặt để được đồ; nhiều hơn một mặt là kệ mở phía trước.
+- **Xếp đồ mới vào Kho đồ:** `content/shelves.ts` tự xếp theo `kind` và `tags`; món nào nó không đoán được thì thêm `id` vào `BY_HAND`. Rồi chạy `COLOURS=write npx vitest run shelves` để cập nhật `colours.json`. Quên bước nào thì `shelves.test.ts` báo. Không đổi `style` hay `tags` trong `catalog.json` để xếp lại đồ: nguyện vọng dựa vào chúng.
 - **Mẫu sàn:** thêm vào **cuối** `FLOORS` trong `render/floors.ts`, vì save lưu theo số thứ tự.
 - `tests/unit/content.test.ts` kiểm tra mọi món có mô hình đúng kích thước và mọi phòng xếp được hết đồ.
 - Chỉ thêm vào cuối danh sách trong `boxes`: save nhận diện món đồ theo vị trí trong thùng.
@@ -57,6 +58,7 @@ Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt.
 - `render/lamps.ts`: 3 đèn thật đi theo 3 đèn đầu tiên trong phòng, đèn còn lại chỉ phát sáng. Ban ngày đèn rời khỏi cảnh nên không tốn gì. Đổi số đèn làm three.js phải dựng shader mới, nên shader được dựng ngầm khi mở phòng (`Stage.prepare`).
 - `render/particles.ts`: một draw call, mọi hạt đều phải tắt trong vài giây, nếu không game sẽ vẽ mãi và tốn pin.
 - `core/melody.ts` chứa bản nhạc đã soạn và cách đệm (hàm thuần, test cấm nốt chỏi); `audio/music.ts` tải mẫu piano khi cần rồi phát. Độ vang đã nằm sẵn trong mẫu nên máy người chơi không phải tính.
+- `audio/sfx.ts`: mỗi loại tiếng (`VOICES`) có một `GainNode` riêng; mọi loại trừ nhạc đi qua bus `sfx` mà nút Âm thanh tắt. `core/ambience.ts` tạo tiếng nền 16 giây lặp không vết nối, làm từng đoạn ngắn để không khựng hình.
 - Khung hình đầu chờ shader dựng xong ở luồng phụ; shader buổi tối dựng sau khi phòng đã hiện.
 - Ảnh "trước" được dựng lại từ dữ liệu phòng, không lưu gì thêm.
 
@@ -69,6 +71,9 @@ Save chỉ ghi mã phòng, nên phòng sinh từ mã phải luôn giống hệt.
 
 ## Chuỗi ngày
 Luật ở `core/streak.ts` (hàm thuần), đồng hồ và lưu trữ ở `save/playTime.ts` (`localStorage`, khoá `babi.streak`), lời văn ở `ui/praise.ts`. Mỗi 5 giây đọc lại rồi mới cộng, nên hai tab không ghi đè nhau. Không nằm trong file save xuất ra.
+
+## Làm giúp
+`Game.assist(bước cuối)` làm mọi bước chưa xong tới bước đó trong một lần hoàn tác. `MetaSave.helped` ghi việc game đã làm (để không khen nhầm), `own` ghi việc người chơi đã lấy lại. Lựa chọn chung ở `ui/chores.ts` (khoá `babi.skip`); `helpOut` trong `main.ts` áp dụng nó khi mở phòng và khi tới bước mới. Món yêu thích và sổ sưu tầm ở `save/collection.ts`, lưu trên máy, không nằm trong file save xuất ra.
 
 ## Điện thoại
 - Hai bố cục trong `style.css`: máy dọc (`max-width: 500px`) và máy ngang (`max-height: 500px`). iPad không đổi, kể cả khi chia đôi màn hình; chỉ ô hẹp nhất (Slide Over) dùng bố cục máy dọc.

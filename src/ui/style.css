@@ -93,13 +93,21 @@ html, body {
 
 #hud:has(.depot:not([hidden])) .held { bottom: 236px; }
 #hud:has(.depot:not([hidden])) .toast { bottom: 316px; }
-.depot { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(760px, calc(100% - 28px)); pointer-events: auto; background: var(--card); border-radius: 26px; padding: 12px; box-shadow: 0 6px 24px #7a4a3440; z-index: 2; }
-.depot-tabs { display: flex; gap: 8px; overflow-x: auto; }
+.depot { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(1040px, calc(100% - 28px)); pointer-events: auto; background: var(--card); border-radius: 26px; padding: 12px; box-shadow: 0 6px 24px #7a4a3440; z-index: 2; }
+/* Between the toolbar and the side buttons where there is room for that. */
+@media (min-width: 900px) and (min-height: 501px) { .depot { width: min(1040px, calc(100% - 232px)); } }
+.depot-head { display: flex; gap: 8px; }
+.depot-tabs { display: flex; gap: 8px; overflow-x: auto; flex: 1; min-width: 0; }
 .chip { min-height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: #fff0d9; font-weight: 600 !important; white-space: nowrap; }
+#hud select.chip { pointer-events: auto; font: inherit; color: inherit; max-width: 160px; padding: 0 10px; }
 #hud .chip[aria-pressed='true'] { background: var(--accent); color: #fff; }
-.chip.close { margin-left: auto; position: sticky; right: 0; box-shadow: -14px 0 12px var(--card); }
 .depot-list { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; touch-action: pan-x; }
-.depot-item { flex: none; width: 104px; padding: 6px; border: 0; border-radius: 18px; background: #fff0d9; font-size: 12px !important; font-weight: 600 !important; }
+.depot-cell { position: relative; flex: none; width: 104px; content-visibility: auto; contain-intrinsic-height: auto 118px; }
+.star { position: absolute; top: 0; right: 0; width: 40px; height: 40px; padding: 0; border: 0; background: none; font-size: 22px !important; line-height: 1; opacity: .55; }
+#hud .star { touch-action: pan-x; }
+#hud .star[aria-pressed='true'] { color: #d98a00; opacity: 1; }
+.depot-empty { margin: 34px 12px; font-weight: 600; }
+.depot-item { width: 100%; height: 100%; text-align: center; padding: 6px; border: 0; border-radius: 18px; background: #fff0d9; font-size: 12px !important; font-weight: 600 !important; }
 #hud .depot-item, #hud .chip { touch-action: pan-x; }
 .depot-item img { display: block; width: 84px; height: 84px; margin: 0 auto; pointer-events: none; }
 
@@ -116,6 +124,26 @@ html, body {
 .streak-row .track { flex: 1; }
 #hud .streak .streak-total { margin: 10px 0 0; font-size: 14px; }
 .streak button { min-height: 44px; padding: 0 16px; border: 0; background: none; font-size: 13px !important; font-weight: 600 !important; text-decoration: underline; }
+.home-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
+.home-tools .chip, .book > .chip { background: var(--card); box-shadow: 0 3px 10px #7a4a341f; }
+.chores { max-width: 620px; margin: 12px auto 0; padding: 16px 20px; border-radius: 24px; background: var(--card); box-shadow: 0 6px 20px #7a4a3426; text-align: center; }
+.chores strong { font-size: 18px; }
+#hud .chores p { margin: 6px 0 12px; line-height: 1.45; opacity: 1; font-weight: 500; }
+.chores-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.book-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 1100px; margin: 0 auto 16px; }
+.book-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; max-width: 1100px; margin: 0 auto; }
+.book-list .depot-cell { width: auto; }
+.book-list .depot-item { padding-bottom: 22px; background: var(--card); }
+.book-list .new img { filter: grayscale(1) opacity(.4); }
+.book-list small { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 11px; opacity: .7; }
+#hud .book .star, #hud .book .chip { touch-action: manipulation; }
+
+.mixer { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100% - 28px)); max-height: calc(100% - 16px); overflow-y: auto; pointer-events: auto; background: var(--card); border-radius: 26px; padding: 14px 18px; box-shadow: 0 6px 24px #7a4a3440; }
+.mixer-head { display: flex; justify-content: space-between; align-items: center; font-size: 18px; margin-bottom: 6px; }
+.mixer p { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.mixer .sizer-head { min-width: 142px; }
+.mixer-beds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+
 .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; max-width: 1244px; margin: 0 auto; }
 .room { display: grid; gap: 3px; padding: 12px 12px 18px; border: 0; border-radius: 28px; background: var(--card); text-align: left; box-shadow: 0 6px 20px #7a4a3426; transition: transform .15s; touch-action: pan-y !important; }
 .room:active { transform: scale(.98); }
@@ -202,7 +230,10 @@ html, body {
   .depot { bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100% - 16px); padding: 8px; border-radius: 20px; }
   .chip { min-height: 44px; padding: 0 12px; font-size: 13px !important; }
   .depot-list { margin-top: 6px; }
-  .depot-item { width: 86px; font-size: 11px !important; }
+  .depot-list .depot-cell { width: 86px; }
+  .depot-item { font-size: 11px !important; }
+  .star { width: 36px; height: 36px; }
+  #hud select.chip { max-width: 118px; padding: 0 6px; }
   .depot-item img { width: 64px; height: 64px; }
 
   .photo { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); gap: 10px; }
@@ -231,12 +262,16 @@ html, body {
   .progress { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 52px); left: 8px; right: 8px; width: auto; max-width: none; grid-template-columns: repeat(3, 1fr); padding: 7px 12px; gap: 5px 14px; }
   #hud .toolbar { top: auto; transform: none; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); flex-flow: row wrap; }
   .toolbar .btn { flex: 1 1 22%; width: auto; height: 50px; }
+  .crowded .toolbar .btn { flex-basis: 17%; }
   #hud .panel { top: auto; transform: none; left: 8px; right: 8px; width: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 125px); }
   #hud .floors { display: flex; overflow: auto hidden; touch-action: pan-x; }
   .floors strong { display: none; }
   #hud .floor { flex: none; width: 88px; flex-direction: column; justify-content: start; gap: 4px; text-align: center; font-size: 11px !important; touch-action: pan-x !important; }
   .wishes, [data-hand='left'] .wishes { left: 8px; right: 8px; width: auto; top: calc(max(8px, env(safe-area-inset-top)) + 52px); max-height: 60%; }
   .cheer, .prompts { top: calc(max(8px, env(safe-area-inset-top)) + 122px); }
+  .depot-head { flex-wrap: wrap; justify-content: space-between; }
+  .depot-tabs { flex: 1 0 100%; order: 1; }
+  #hud select.chip { flex: 1; max-width: none; }
 }
 
 /* On its side: tools in two columns, everything clear of the notch. */
@@ -250,6 +285,7 @@ html, body {
   [data-hand='left'] .toolbar { left: auto; right: max(8px, env(safe-area-inset-right)); }
   #hud .toolbar { display: grid; grid-template-columns: 58px 58px; }
   .toolbar .btn { width: 58px; height: min(58px, calc((100dvh - 50px) / 4)); }
+  .crowded .toolbar .btn { height: min(58px, calc((100dvh - 56px) / 5)); }
   .panel { left: calc(max(8px, env(safe-area-inset-left)) + 141px); width: 232px; max-height: calc(100% - 16px); }
   .sizer { flex-direction: column; align-items: stretch; gap: 0; }
   .sizer-head { justify-content: space-between; }
@@ -267,6 +303,9 @@ html, body {
   #hud:has(.held .btn:not([hidden])) .toast { bottom: calc(var(--sheet, 0px) + 12px) !important; }
   #hud .mix-save { font-size: 12px; padding: 0 4px; }
   .depot-item img { width: 52px; height: 52px; }
+  .mixer { width: min(600px, calc(100% - 28px)); padding: 8px 14px; }
+  .mixer-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 22px; }
+  .mixer-beds { flex-wrap: nowrap; }
 }
 
 #fatal { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; font-weight: 600; }

@@ -16,6 +16,7 @@ export class Stage {
   private readonly sky = new THREE.HemisphereLight();
   private needsFrame = true;
   private sizeDirty = true;
+  private size: [number, number] = [0, 0];
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
   private slow = 0;
   /** Set while checking whether the last resolution cut actually helped. */
@@ -56,7 +57,10 @@ export class Stage {
     this.scene.add(this.sun, this.sun.target, this.sky);
 
     canvas.addEventListener('webglcontextrestored', () => this.invalidate(true));
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    new ResizeObserver(() => {
+      // Also called once at the start, when nothing has changed: a new drawing buffer is not cheap.
+      if (canvas.clientWidth !== this.size[0] || canvas.clientHeight !== this.size[1]) this.resize();
+    }).observe(canvas);
     this.applySize();
     this.renderer.setAnimationLoop((t) => this.tick(t));
   }
@@ -145,6 +149,7 @@ export class Stage {
     const el = this.renderer.domElement;
     const w = el.clientWidth || 1;
     const h = el.clientHeight || 1;
+    this.size = [el.clientWidth, el.clientHeight];
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
     this.frame();

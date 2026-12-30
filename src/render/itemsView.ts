@@ -485,6 +485,11 @@ export class ItemsView {
     return mesh;
   }
 
+  /** Models the boxes before they come, so the delivery does not hold up the picture. */
+  expectBoxes(): void {
+    if (!this.geometries.has('box')) this.geometries.set('box', boxGeometry());
+  }
+
   private view(key: string, make: () => THREE.BufferGeometry): View {
     const group = new THREE.Group();
     const mesh = this.mesh(key, make);

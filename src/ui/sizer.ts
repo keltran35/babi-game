@@ -16,9 +16,11 @@ export function loadSizes(): Partial<Record<Sized, number>> {
   }
 }
 
-/** A slider with a small and a large dot at its ends; `say` puts the size in words. */
-export function sizer(tool: Sized, label: string, say: (v: number) => string, change: (v: number) => void): HTMLElement {
-  const { min, max, step, start } = SIZES[tool];
+export const sizer = (tool: Sized, label: string, say: (v: number) => string, change: (v: number) => void) =>
+  slider(label, SIZES[tool], loadSizes()[tool] ?? SIZES[tool].start, say, change, (v) => savePref(KEY, JSON.stringify({ ...loadSizes(), [tool]: v })));
+
+/** A slider with a small and a large dot at its ends; `say` puts the value in words, `keep` gets it when the slider is let go. */
+export function slider(label: string, { min, max, step }: { min: number; max: number; step: number }, now: number, say: (v: number) => string, change: (v: number) => void, keep: (v: number) => void): HTMLElement {
   const box = el('label', 'sizer');
   const head = el('span', 'sizer-head', '', box);
   el('span', '', label, head);
@@ -30,7 +32,6 @@ export function sizer(tool: Sized, label: string, say: (v: number) => string, ch
   input.ariaLabel = label;
   el('i', 'dot big', '', row);
   const show = (v: number) => (value.textContent = say(v));
-  const now = loadSizes()[tool] ?? start;
   input.value = String(now);
   show(now);
   input.oninput = () => {
@@ -38,7 +39,7 @@ export function sizer(tool: Sized, label: string, say: (v: number) => string, ch
     change(Number(input.value));
   };
   input.onchange = () => {
-    savePref(KEY, JSON.stringify({ ...loadSizes(), [tool]: Number(input.value) }));
+    keep(Number(input.value));
     input.blur(); // or the arrow keys keep moving it
   };
   return box;
