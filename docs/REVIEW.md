@@ -132,3 +132,15 @@
 | Một lần e2e báo shader lỗi | Tiến trình đồ hoạ của Chrome bị sập trên máy thử: làm sập cố ý ra đúng thông báo đó. Game tự hồi phục, có e2e với phòng đầy đồ |
 | CI trượt 22 test sau khi `still` biết chờ thật | Sửa test: đếm khung hình thay vì giây, vì CI vẽ bằng CPU mất cả giây mỗi khung. `E2E_SOFT=1` tái hiện CI trên máy mình |
 | Một lần phòng không vẽ khung đầu tiên sau khi nhập save, lúc chạy 4 trình duyệt vẽ bằng CPU | **Chưa rõ nguyên nhân**, không tái hiện được sau hơn 80 lượt mở. `ready` trong e2e sẽ ghi trạng thái nếu gặp lại |
+
+## Chuỗi ngày và lời khen
+| Vấn đề | Xử lý |
+|---|---|
+| Thẻ khen che lời báo nguyện vọng và lời báo đủ 15 phút | Sửa: các lời báo chờ thẻ đóng rồi mới hiện lần lượt, có e2e |
+| Bộ nhớ trình duyệt đầy: thời gian không tăng, lời khen lặp mỗi 5 giây, không ẩn được chuỗi ngày | Sửa: giá trị không lưu được thì nhớ tạm đến khi đóng trang, có e2e |
+| Bay về múi giờ phía tây thì một ngày được tính hai lần | Sửa, có unit test |
+| Đủ 15 phút đúng lúc chuyển app thì không thấy lời khen | Sửa: đợi người chơi quay lại |
+| Hoàn tác rồi đặt lại món cuối thì thẻ khen hiện lại | Sửa: mỗi lần mở phòng chỉ hiện một lần, có e2e |
+| Menu mở qua đêm vẫn báo "hôm nay đủ 15 phút" | Sửa: vẽ lại khi quay về app |
+| Chơi lại phòng thì thẻ khen kể tim đã có từ trước | Sửa câu chữ: "Phòng này đã có N ❤️" |
+| Hai tin của app đến gần nhau thì tin trước bị mất | Sửa: xếp hàng |

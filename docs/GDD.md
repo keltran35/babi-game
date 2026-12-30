@@ -53,6 +53,13 @@ Một bức tường có thể sơn bao nhiêu màu tuỳ thích, hoặc phối 
 - Giẻ lau, dao cạo và con lăn chỉnh được từ 40% đến 250%. Gạch lát 1×1 đến 4×4 ô, giấy dán 1 đến 4 dải mỗi lần. Cỡ được nhớ cho lần sau.
 - Mọi mẫu giấy và gạch dùng được ở mọi phòng; mẫu hợp với phòng xếp trước.
 
+## Người chơi và lời động viên
+Game làm cho người đa dạng thần kinh, nhất là người tự kỷ: dễ đoán, nói thẳng nghĩa, không thúc ép, không trách.
+- **Xong phòng:** một thẻ khen nêu đúng việc người chơi đã làm (nhặt bao nhiêu rác, xếp bao nhiêu món). Thẻ không tự biến mất; bấm nút nào cũng đóng được. Cùng một phòng luôn khen cùng một câu.
+- **Chuỗi ngày:** đủ 15 phút trong phòng là được một ngày, cộng dồn nhiều lần chơi. Ngồi ngắm vẫn tính, bỏ máy đó quá 2 phút thì không. Ngày đổi lúc nửa đêm giờ địa phương.
+- **Lỡ một ngày:** menu nói "không sao cả, mình cùng chơi lại nhé". Tổng số ngày đã chơi không bao giờ giảm. Không có thông báo nhắc, không đếm ngược trong phòng, không phần thưởng nào bị mất.
+- Ai thấy chuỗi ngày gây áp lực thì ẩn được; ẩn rồi thì trong phòng cũng không nhắc.
+
 ## Lối ra vào
 - Nhà ở và phòng theo phong cách: một cửa đi hợp phong cách, đặt ở đoạn tường trống, ưu tiên tường nhìn thấy ngay.
 - Hàng quán: mặt tiền mở, phía trước là vỉa hè, bó vỉa và một dải đường. Nhà ngày Tết mở ra sân gạch có tường lửng. Bày đồ ra ngoài được, và tính vào nguyện vọng như trong nhà.

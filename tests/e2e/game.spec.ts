@@ -215,5 +215,5 @@ test('news about the app waits for what the game is saying', async ({ page }) =>
     return document.querySelector('.toast')!.textContent;
   });
   expect(shown).toBe('Lời của game');
-  await expect(page.getByRole('status')).toContainText('Tin của app');
+  await expect(page.getByRole('status')).toContainText('Tin của app', { timeout: 10_000 }); // other news may come first
 });

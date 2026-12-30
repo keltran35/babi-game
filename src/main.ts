@@ -14,6 +14,8 @@ import { mountDebugPanel } from './ui/debugPanel';
 import { registerPwa } from './pwa/update';
 import { SaveSlot } from './save/saveSlot';
 import { Hearts } from './save/hearts';
+import { streakShown, trackPlay } from './save/playTime';
+import { dayPraise, roomPraise } from './ui/praise';
 import { offerFile, packSave, pickFile, unpackSave } from './save/saveFile';
 
 const NOTICES: Record<Notice, string> = {
@@ -176,11 +178,20 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   };
 
   let saveTrouble = false;
+  let praised = false;
   const game = new Game(canvas, level, CATALOG, saved, hearts.of(level.id), {
     progress: (p) => hud.progress(p),
     surfaceDone: (kind) => hud.toast(kind === 'clean' ? 'Sạch bong!' : kind === 'repair' ? 'Tường lành lặn rồi!' : 'Tường mới tinh!'),
     step: (step) => {
       hud.toast((step === 'done' && level.done) || STEP_TEXT[step]);
+      if (step === 'done' && !praised) {
+        praised = true; // taking the last piece back and placing it again is not finishing again
+        // The last piece may also grant wishes, which are looked at right after this.
+        queueMicrotask(() => {
+          const { title, text } = roomPraise(level, game.surfaces.filter((s) => s.kind === 'wall').length, game.granted.size);
+          hud.finished(title, text);
+        });
+      }
       hud.setTool(STEP_TOOL[step]);
       game.setTool(STEP_TOOL[step]);
     },
@@ -188,7 +199,7 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
     unpacked: (name) => hud.toast(name),
     wish: (w) => {
       hearts.add(level.id, w.id);
-      hud.celebrate(w.text);
+      hud.celebrate(`❤️ ${w.text}`);
       hud.wishes(game.wishes, game.granted);
     },
     penDetected: () => hud.toast('Đã nhận bút. Ngón tay giờ dùng để xoay phòng'),
@@ -208,6 +219,8 @@ async function play(root: HTMLElement, level: LevelDef): Promise<void> {
   game.sfx.muted = prefs.muted;
   game.sfx.musicOn = prefs.music;
   hud.wishes(game.wishes, game.granted);
+
+  trackPlay((v) => streakShown() && hud.celebrate(dayPraise(v)));
 
   if (slot && !problem) {
     slot.onError = (e) => {

@@ -4,6 +4,8 @@ import { isOrder, isShopOrder, orderId, orderNumber, shopOrderId } from '../cont
 import { outsideOf } from '../core/openings';
 import type { RoomSummary } from '../save/saveSlot';
 import type { Hearts } from '../save/hearts';
+import { showStreak, streakNow, streakShown } from '../save/playTime';
+import { streakWords } from './praise';
 import { el } from './dom';
 
 /** New orders on offer at any time, of each kind. */
@@ -17,6 +19,10 @@ export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSumma
   const page = el('main', 'home', '', root);
   el('h1', '', 'Hôm nay sửa phòng nào?', page);
   el('p', 'home-hearts', `❤️ ${hearts.total} · Làm vui lòng chủ nhà để mở đồ hiếm trong Kho đồ`, page);
+  const streak = el('section', 'streak', '', page);
+  streakCard(streak);
+  // An app left open on the menu overnight wakes up on another day.
+  document.addEventListener('visibilitychange', () => document.hidden || streakCard(streak));
 
   const working: string[] = [];
   const fresh: string[] = [];
@@ -36,6 +42,28 @@ export function showHome(root: HTMLElement, saves: ReadonlyMap<string, RoomSumma
   section(page, 'Quán xá Việt Nam', 'Mở lại hàng quán đầu ngõ, và sửa nhà đón Tết', SHOPS, saves, hearts, open);
   section(page, 'Mười phong cách', 'Phòng lớn, nhiều nguyện vọng nhất', STYLES, saves, hearts, open);
   if (finished.length) section(page, 'Đơn đã giao', '', rooms(finished), saves, hearts, open);
+}
+
+/** Days played in a row. Some people enjoy it and some feel pushed by it, so it can be put away. */
+function streakCard(box: HTMLElement): void {
+  const shown = streakShown();
+  box.replaceChildren();
+  box.classList.toggle('folded', !shown);
+  if (shown) {
+    const v = streakNow();
+    const { title, text } = streakWords(v);
+    el('strong', '', `🌱 ${title}`, box);
+    el('p', '', text, box);
+    const row = el('div', 'streak-row', '', box);
+    const minutes = v.done ? 15 : v.minutes;
+    el('i', '', '', el('span', 'track', '', row)).style.transform = `scaleX(${minutes / 15})`;
+    el('span', '', `${minutes}/15 phút`, row);
+    if (v.total && !v.broken) el('p', 'streak-total', `Tổng cộng đã chơi ${v.total} ngày`, box);
+  }
+  el('button', '', shown ? 'Ẩn chuỗi ngày' : 'Hiện chuỗi ngày', box).onclick = () => {
+    showStreak(!shown);
+    streakCard(box);
+  };
 }
 
 function section(page: HTMLElement, title: string, note: string, levels: readonly LevelDef[], saves: ReadonlyMap<string, RoomSummary>, hearts: Hearts, open: (id: string) => void): void {
