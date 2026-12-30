@@ -68,13 +68,11 @@ export class SurfaceMask {
     readonly height: number,
     private readonly baseColor: Rgb,
   ) {
-    for (let i = 0; i < N; i++) {
-      this.base[i * 4] = baseColor[0];
-      this.base[i * 4 + 1] = baseColor[1];
-      this.base[i * 4 + 2] = baseColor[2];
-      this.base[i * 4 + 3] = 255;
-    }
-    this.recount();
+    this.base.set([...baseColor, NO_PAPER]);
+    for (let done = 4; done < N * 4; done *= 2) this.base.copyWithin(done, 0, done);
+    // What recount() would find, without looking: a room has seven of these and opens with all of them.
+    this.clean = N;
+    this.laid = baseColor[1] === 255 ? N : 0;
   }
 
   /** Marks a rectangle (metres) the player can never reach, e.g. wall behind a window. */
@@ -96,7 +94,7 @@ export class SurfaceMask {
     const noise = tileNoise(MASK_SIZE, seed, 4, 4);
     for (let k = 0; k < N; k++) {
       if (this.excluded[k]) continue;
-      const up = Math.floor(k / MASK_SIZE) / MASK_SIZE;
+      const up = (k >> 8) / MASK_SIZE; // the row
       const v = (0.45 + noise[k]! * 0.9 - up * 0.15) * amount;
       this.data[k * 4] = Math.max(0, Math.min(255, Math.round(v * 255)));
     }
@@ -396,9 +394,18 @@ export class SurfaceMask {
 
   /** Patterns of a newly laid floor that cover at least `share` of it. */
   floorPatterns(share: number): number {
+    return [...this.laidPatterns().values()].filter((c) => c >= N * share).length;
+  }
+
+  /** The pattern most of the new floor is laid in; null while there is none. */
+  mainPattern(): number | null {
+    return [...this.laidPatterns()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  }
+
+  private laidPatterns(): Map<number, number> {
     const n = new Map<number, number>();
     for (let k = 0; k < N; k++) if (this.base[k * 4 + 1] === 255) n.set(this.base[k * 4]!, (n.get(this.base[k * 4]!) ?? 0) + 1);
-    return [...n.values()].filter((c) => c >= N * share).length;
+    return n;
   }
 
   private paperAt(k: number, pattern: number): boolean {

@@ -3,11 +3,17 @@ import type { Kept } from '../save/collection';
 import { drawThumbs } from '../render/thumbs';
 import { el } from './dom';
 
+/** Every picture made so far, shared by all lists: each piece is drawn once until the page is left. */
+const done = new Map<string, string>();
+/** Drawn, and being turned into a file. */
+const encoding = new Set<string>();
+/** Where each picture goes. Only one list is open at a time, and it may be another one by the time a picture is ready. */
+let shownIn = new Map<string, HTMLImageElement>();
+
 /** Pictures of pieces, drawn when they are first on show and kept until the page is left. */
 export class Pictures {
-  private readonly done = new Map<string, string>();
   /** On show, still to be drawn. */
-  private waiting = new Map<string, { def: ItemDef; img: HTMLImageElement }>();
+  private waiting = new Map<string, ItemDef>();
   private drawing = false;
 
   constructor(private readonly shown: () => boolean) {}
@@ -15,10 +21,11 @@ export class Pictures {
   /** Fills these pictures; whatever was asked for before is no longer on show. */
   fill(list: readonly (readonly [ItemDef, HTMLImageElement])[]): void {
     this.waiting = new Map();
+    shownIn = new Map(list.map(([def, img]) => [def.id, img]));
     for (const [def, img] of list) {
-      const url = this.done.get(def.id);
+      const url = done.get(def.id);
       if (url) img.src = url;
-      else this.waiting.set(def.id, { def, img });
+      else if (!encoding.has(def.id)) this.waiting.set(def.id, def);
     }
     void this.draw();
   }
@@ -26,13 +33,17 @@ export class Pictures {
   private async draw(): Promise<void> {
     if (this.drawing || !this.waiting.size) return;
     this.drawing = true;
-    const next = () => (this.shown() ? this.waiting.values().next().value?.def : undefined);
+    const next = () => (this.shown() ? this.waiting.values().next().value : undefined);
     try {
-      await drawThumbs(next, (id, url) => {
-        this.done.set(id, url);
-        const w = this.waiting.get(id);
-        if (w) w.img.src = url; // the player may have gone on to another tab
+      await drawThumbs(next, (id) => {
         this.waiting.delete(id);
+        encoding.add(id);
+      }, (id, url) => {
+        encoding.delete(id);
+        if (!url) return;
+        done.set(id, url);
+        const img = shownIn.get(id);
+        if (img) img.src = url;
       });
     } catch {
       this.waiting.clear(); // no pictures, but the names are there and everything can be taken

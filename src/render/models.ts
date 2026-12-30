@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BOX_SIZE } from '../core/items';
-import { Kit, legs } from './kit';
+import { Kit, legs, roundedBox } from './kit';
 import { HOME_MODELS } from './modelsHome';
 import { PLAY_MODELS } from './modelsPlay';
 import { MORE_MODELS } from './modelsMore';
@@ -256,7 +255,7 @@ const MODELS: Record<string, () => Kit> = {
   'm-rug': () => new Kit().box(2, 0.018, 1.5, 0, 0.009, 0, '#e6dfd2').box(1.9, 0.003, 0.02, 0, 0.0185, -0.4, '#cfc5b3').box(1.9, 0.003, 0.02, 0, 0.0185, 0.4, '#cfc5b3'),
   'm-bed': () => new Kit().box(1.5, 0.08, 2, 0, 0.04, 0, OAK_DARK).box(1.6, 0.06, 2.1, 0, 0.11, 0, OAK).box(1.44, 0.17, 1.92, 0, 0.22, 0.02, '#faf7f0').box(1.48, 0.07, 1.3, 0, 0.3, 0.34, '#b9c0b4').box(1.48, 0.075, 0.18, 0, 0.305, -0.34, '#faf7f0').box(0.58, 0.11, 0.36, -0.35, 0.35, -0.72, '#ffffff').box(0.58, 0.11, 0.36, 0.35, 0.35, -0.72, '#ffffff'),
   'm-table': () => legs(new Kit(), 0.9, 0.5, 0.32, 0.045, OAK_DARK).box(1, 0.035, 0.6, 0, 0.3325, 0, OAK),
-  'm-cushion': () => new Kit().add(new RoundedBoxGeometry(0.5, 0.12, 0.5, 3, 0.055), 0, 0.06, 0, '#a9b1a0').tube(0.012, 0.012, 0.006, 0, 0.12, 0, '#7f8878'),
+  'm-cushion': () => new Kit().add(roundedBox(0.5, 0.12, 0.5, 3, 0.055), 0, 0.06, 0, '#a9b1a0').tube(0.012, 0.012, 0.006, 0, 0.12, 0, '#7f8878'),
   'm-bench': () => new Kit().box(1.2, 0.04, 0.36, 0, 0.4, 0, OAK).box(0.04, 0.38, 0.34, -0.5, 0.19, 0, OAK).box(0.04, 0.38, 0.34, 0.5, 0.19, 0, OAK),
   'm-shelf': () => {
     const k = new Kit();

@@ -202,8 +202,9 @@ export class Game {
     this.updateVisibility();
     this.stage.prepare();
     this.stage.onShown = () => {
+      // Apart, so that the first touch never waits for all of them.
       this.warmLamps();
-      this.sfx.prepare();
+      setTimeout(() => this.sfx.prepare(), 100);
       setTimeout(() => this.itemsView.expectBoxes(), 300);
     };
     this.stage.onFrame = (dt) => this.frame(dt);
@@ -487,9 +488,11 @@ export class Game {
   assist(last: Chore): void {
     const chores = this.choresUntil(last);
     if (!chores.length || this.gesture) return;
-    const state = () => ({ surfaces: this.surfaces.map(captureSurface), items: this.items.snapshot(), delivered: this.items.delivered, helped: this.helped, own: this.own });
+    const state = () => ({ surfaces: this.surfaces.map(captureSurface), items: this.items.snapshot(), delivered: this.items.delivered, helped: this.helped });
     this.surfaces.forEach((s) => this.finishNow(s));
-    let other = { ...state(), own: new Set<Step>([...this.own, ...chores]) as ReadonlySet<Step> };
+    let other = state();
+    let undone = false;
+    const without = (steps: ReadonlySet<Step>) => [...steps].filter((s) => !chores.some((c) => c === s));
     if (chores.includes('trash')) this.items.sweep([0, 0], [0, 0], Infinity);
     for (const s of this.surfaces) {
       if (chores.includes('repair') && !s.repairDone) s.repairDone = s.mask.settle(Channel.Damage, 255);
@@ -504,11 +507,11 @@ export class Game {
       }
     }
     if (chores.includes('floor')) {
-      this.floor.mask.layRest(this.layer.pattern.tile);
+      this.floor.mask.layRest(this.floor.mask.mainPattern() ?? this.layer.pattern.tile);
       this.floor.paintDone = true;
     }
     this.helped = new Set([...this.helped, ...chores]);
-    this.own = new Set([...this.own].filter((s) => !chores.some((c) => c === s)));
+    this.own = new Set(without(this.own));
     const changed = () => this.surfaces.forEach((s) => this.on.dirty(s.id));
     this.history.push(() => {
       this.surfaces.forEach((s) => this.finishNow(s));
@@ -517,7 +520,9 @@ export class Game {
       this.items.delivered = other.delivered;
       this.items.restore(other.items);
       this.helped = other.helped;
-      this.own = other.own;
+      // Only this help's own steps change hands: others may have been taken back in between.
+      undone = !undone;
+      this.own = new Set(undone ? [...this.own, ...chores] : without(this.own));
       other = now;
       this.hand.select(null);
       changed();

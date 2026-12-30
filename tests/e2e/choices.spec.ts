@@ -107,6 +107,24 @@ test('what the player takes back stays theirs, also after coming back', async ({
   expect((await state(page)).step).toBe('furnish');
 });
 
+test('steps taken back one after another all stay the player\'s, and a floor goes on in its own pattern', async ({ page }) => {
+  await page.goto('/?room=taphoa&debug');
+  await ready(page);
+  const own = () => page.evaluate(() => [...(window as unknown as W).__game.own].sort());
+  await page.evaluate(() => {
+    const g = (window as unknown as W).__game;
+    g.surfaces.find((s) => s.kind === 'floor')!.mask.lay(0, 0, 2, 2, 11);
+    g.assist('trash');
+    g.assist('clean');
+    g.assist('floor');
+  });
+  expect(await page.evaluate(() => (window as unknown as W).__game.surfaces.find((s) => s.kind === 'floor')!.mask.floorPatterns(0.0001))).toBe(1);
+  for (let i = 0; i < 3; i++) await button(page, 'Hoàn tác').click();
+  expect(await own()).toEqual(['clean', 'floor', 'paint', 'repair', 'trash']);
+  await button(page, 'Làm lại').click();
+  expect(await own()).toEqual(['clean', 'floor', 'paint', 'repair']);
+});
+
 test('without storage the chosen steps are still done', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('babi.skip', 'trash,repair,clean,paint,floor');
@@ -256,6 +274,14 @@ test('pieces lie on one shelf each, can be starred, sorted and found by style, a
     await page.screenshot({ path: info.outputPath(`depot-${name}.png`) });
     await expect(button(page, 'Đóng')).toBeInViewport({ ratio: 1 });
   }
+  // The row must not shift under the finger as pieces come and go at its ends.
+  await page.getByLabel('Phong cách').selectOption('');
+  const list = page.locator('.depot-list');
+  const wide = () => list.evaluate((e) => e.scrollWidth);
+  const before = await wide();
+  await list.evaluate((e) => (e.scrollLeft = e.scrollWidth));
+  await still(page);
+  expect(await wide()).toBe(before);
 
   await page.evaluate(() => (window as unknown as W).__save.flush());
   await page.setViewportSize({ width: 1180, height: 820 });
@@ -267,5 +293,11 @@ test('pieces lie on one shelf each, can be starred, sorted and found by style, a
   await expect.poll(() => page.locator('.book img[src]').count(), { timeout: 20_000 }).toBe(plants.length);
   await page.screenshot({ path: info.outputPath('book.png') });
   await button(page, '← Về danh sách phòng').click();
-  await expect(button(page, /Sổ sưu tầm/)).toBeVisible();
+  // Opened again: the same pictures, not drawn a second time.
+  const src = () => page.locator('.book img').first().getAttribute('src');
+  await button(page, /Sổ sưu tầm/).click();
+  const first = await src().then((s) => s ?? expect.poll(src).not.toBeNull().then(src));
+  await button(page, '← Về danh sách phòng').click();
+  await button(page, /Sổ sưu tầm/).click();
+  expect(await src()).toBe(first);
 });

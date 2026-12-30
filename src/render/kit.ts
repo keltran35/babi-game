@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Stroke = readonly [x1: number, y1: number, x2: number, y2: number];
@@ -26,6 +25,37 @@ const MARKS: Record<string, readonly Stroke[]> = {
   '\u0323': [[0.28, -0.24, 0.32, -0.24]],
 };
 
+/** Which way every corner of a rounded box points; the same for all sizes. */
+const corners = new Map<number, { normals: Float32Array; signs: Float32Array }>();
+
+/** Three's RoundedBoxGeometry without texture coordinates, and many times faster: nearly every piece is made of these. */
+export function roundedBox(w: number, h: number, d: number, segments: number, radius: number): THREE.BufferGeometry {
+  let c = corners.get(segments);
+  if (!c) {
+    const cuts = segments * 2 + 1;
+    const cube = new THREE.BoxGeometry(1, 1, 1, cuts, cuts, cuts).toNonIndexed().getAttribute('position').array;
+    c = { normals: new Float32Array(cube.length), signs: Float32Array.from(cube, Math.sign) };
+    for (let i = 0; i < cube.length; i += 3) {
+      const n = [0, 1, 2].map((k) => cube[i + k]! - (c!.signs[i + k]! * 0.5) / cuts);
+      const long = Math.hypot(...n);
+      n.forEach((v, k) => (c!.normals[i + k] = v / long));
+    }
+    corners.set(segments, c);
+  }
+  const r = Math.min(w / 2, h / 2, d / 2, radius);
+  const { normals, signs } = c;
+  const at = new Float32Array(normals.length);
+  const [x, y, z] = [w / 2 - r, h / 2 - r, d / 2 - r];
+  for (let i = 0; i < at.length; i += 3) {
+    at[i] = x * signs[i]! + normals[i]! * r;
+    at[i + 1] = y * signs[i + 1]! + normals[i + 1]! * r;
+    at[i + 2] = z * signs[i + 2]! + normals[i + 2]! * r;
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(at, 3))
+    .setAttribute('normal', new THREE.BufferAttribute(normals.slice(), 3));
+}
+
 /**
  * Procedural stand-ins, one merged vertex-coloured mesh (= one draw call) per item. Units are metres.
  * Standing items: base at y = 0, front towards +z. Wall items: centred, back at z = 0.
@@ -35,7 +65,8 @@ export class Kit {
 
   box(w: number, h: number, d: number, x: number, y: number, z: number, color: string, tilt = 0): this {
     const r = Math.min(0.025, w / 3, h / 3, d / 3);
-    return this.add(new RoundedBoxGeometry(w, h, d, 2, r).rotateX(tilt), x, y, z, color);
+    const g = roundedBox(w, h, d, 2, r);
+    return this.add(tilt ? g.rotateX(tilt) : g, x, y, z, color);
   }
 
   /** Turns everything made so far about the upright axis. */
@@ -103,14 +134,20 @@ export class Kit {
   }
 
   add(g: THREE.BufferGeometry, x: number, y: number, z: number, color: string): this {
+    g.deleteAttribute('uv');
     const flat = g.index ? g.toNonIndexed() : g;
     if (flat !== g) g.dispose();
-    flat.deleteAttribute('uv');
-    flat.translate(x, y, z);
     const c = new THREE.Color(color);
-    const n = flat.getAttribute('position').count;
-    const colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
+    const at = flat.getAttribute('position').array;
+    const colors = new Float32Array(at.length);
+    for (let i = 0; i < at.length; i += 3) {
+      at[i]! += x;
+      at[i + 1]! += y;
+      at[i + 2]! += z;
+      colors[i] = c.r;
+      colors[i + 1] = c.g;
+      colors[i + 2] = c.b;
+    }
     flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.parts.push(flat);
     return this;
